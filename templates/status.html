@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="status-card card status-{{ variant }}" data-play="{{ 'success' if variant == 'success' else ('limit' if variant == 'limit' else '') }}">
+  <p class="mono label">
+    {% if n %}CASE NO. {{ '%02d' % n }} · {% endif %}
+    {% if variant == 'success' %}STATUS: RECOVERED
+    {% elif variant == 'error' %}STATUS: ERROR
+    {% else %}STATUS: {{ variant|upper }}{% endif %}
+  </p>
+  <div class="status-art {{ variant }}">
+    {{ art(art_name, '', '') }}
+    {% if variant == 'limit' %}<span class="side-art">{{ art('rudolph_grumpy', '', '시큰둥한 루돌프') }}</span>{% endif %}
+    {% if variant == 'success' %}<span class="stamp">회수 완료</span>{% endif %}
+  </div>
+  <h1>{{ title }}</h1>
+  {% for line in lines %}<p class="lead">{{ line }}</p>{% endfor %}
+  <div class="actions">
+    {% if variant in ('success', 'already') %}
+      <a class="btn" href="{{ url_for('main.bundle') }}">나의 선물 보따리 보기</a>
+      <a class="btn ghost" href="{{ url_for('main.leaderboard') }}">우수 회수 대원 보기</a>
+    {% elif back %}
+      <a class="btn" href="{{ back }}">퍼즐로 돌아가기</a>
+    {% else %}
+      <a class="btn" href="{{ url_for('main.index') }}">처음으로</a>
+      {% if variant in ('limit', 'late', 'after') %}<a class="btn ghost" href="{{ url_for('main.bundle') }}">나의 선물 보따리</a>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

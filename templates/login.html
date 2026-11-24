@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}로그인{% endblock %}
+{% block content %}
+<section class="card form-card">
+  <p class="mono label">대원 확인 · AGENT LOGIN</p>
+  <h1>로그인</h1>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('main.login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ nxt or '' }}">
+    <label>닉네임<input name="nickname" value="{{ nick }}" required maxlength="12" autocapitalize="off"></label>
+    <label>비밀번호<input type="password" name="password" required autocomplete="current-password"></label>
+    <button class="btn" type="submit">로그인</button>
+  </form>
+  <p class="small center">처음이에요? <a href="{{ url_for('main.signup', next=nxt) if nxt else url_for('main.signup') }}">참가 등록</a></p>
+</section>
+{% endblock %}

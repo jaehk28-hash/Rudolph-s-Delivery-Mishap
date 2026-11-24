@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}선물 #{{ '%02d' % n }}{% endblock %}
+{% block body_class %}gift-page{% endblock %}
+{% block content %}
+<section id="gift" class="gift"
+  data-solve-url="{{ url_for('main.solve', n=n, k=token) }}"
+  data-ptype="{{ puzzle.type }}"
+  data-unlocked="{{ 1 if unlocked else 0 }}"
+  data-wait="{{ wait }}"
+  data-wrong-msg="{{ texts.WRONG_MESSAGE }}"
+  data-locked-msg="{{ texts.LOCKED_MESSAGE }}">
+
+  {# ---------- 1. 인트로: 사건 접수 ---------- #}
+  <div class="stage stage-intro" data-stage="intro">
+    <div class="mugshot-scene">
+      <div class="height-lines mono" aria-hidden="true"><i>180</i><i>170</i><i>160</i><i>150</i></div>
+      <div class="mugshot-char">{{ art('rudolph_mugshot', '', '머그샷 보드를 든 루돌프') }}</div>
+      <div class="mugshot-board mono">
+        <b>RUDOLPH AKA "RED NOSE"</b>
+        <span>혐의: 오배송</span>
+        <span>CASE NO. {{ '%02d' % n }}</span>
+        <span>{{ today_str }}</span>
+      </div>
+    </div>
+    <button type="button" class="bubble" id="bubble" aria-live="polite">
+      <span class="bubble-text" id="bubble-text" data-lines="{{ intro|join('\n') }}">{{ intro|join(' ') }}</span>
+      <span class="tap-hint mono" id="tap-hint">▼ 탭해서 계속</span>
+    </button>
+  </div>
+
+  {# ---------- 2. 트리 + 택배 상자 / 5. 해제 후 회수 ---------- #}
+  <div class="stage stage-tree" data-stage="tree" hidden>
+    <p class="mono label">운송장 NO. {{ waybill }}</p>
+    <div class="tree-scene" id="tree-scene">
+      <div class="tree-art">{{ art('tree', '', '금빛 전구 트리') }}</div>
+      <button type="button" class="parcel" id="parcel" aria-label="택배 상자 #{{ '%02d' % n }} 열기">
+        <span class="rays" aria-hidden="true"></span>
+        <span class="parcel-body">{{ art('parcel_locked', '', '') }}</span>
+        <span class="parcel-gift">{{ art('gift_open', '', '') }}</span>
+        <span class="lock-wrap" aria-hidden="true">{{ art('icon_lock') }}</span>
+        <span class="key-wrap" aria-hidden="true">{{ art('icon_key') }}</span>
+        <span class="parcel-no mono">#{{ '%02d' % n }}</span>
+      </button>
+    </div>
+    <p class="waybill mono">수취인: 미확인 · 상태: 오배송 · BOX {{ '%02d' % n }}</p>
+    <p class="hint" id="tree-hint">{{ texts.TREE_HINT }}</p>
+    <form id="claim-form" class="claim-form" method="post" action="{{ url_for('main.claim', n=n, k=token) }}" hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="lead">{{ texts.UNLOCKED_MESSAGE }}</p>
+      <button class="btn big" type="submit">🎁 선물 회수하기</button>
+    </form>
+  </div>
+
+  {# ---------- 3. 퍼즐: 사건 서류 ---------- #}
+  <div class="stage stage-puzzle" data-stage="puzzle" hidden>
+    <article class="paper" id="paper">
+      <header class="paper-head mono">
+        <span>사건 서류 · CASE NO. {{ '%02d' % n }}</span>
+        <span class="level lv-{{ puzzle.level }}">난이도 {{ puzzle.level }}</span>
+      </header>
+      <p class="question">{{ puzzle.question }}</p>
+      {% if puzzle.table %}<pre class="mono code-table">{{ puzzle.table|join('\n') }}</pre>{% endif %}
+      <form id="solve-form" autocomplete="off">
+        {% if puzzle.type == 'text' %}
+          <input class="answer-input" name="answer" id="answer" required maxlength="40" autocapitalize="off" autocomplete="off" placeholder="정답 입력"
+                 {% if puzzle.id == 6 or puzzle.id == 7 %}inputmode="numeric"{% endif %}>
+        {% elif puzzle.type == 'choice' %}
+          <div class="choices">
+            {% for c in puzzle.choices %}
+            <label class="choice"><input type="radio" name="answer" value="{{ c }}" required><span>{{ c }}</span></label>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="choices multi">
+            {% for c in puzzle.choices %}
+            <label class="choice"><input type="checkbox" name="answers" value="{{ c }}"><span>{{ c }}</span></label>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <button class="btn" id="submit-btn" type="submit">제출</button>
+      </form>
+      <div class="feedback" id="feedback" aria-live="polite" hidden>
+        <span class="reaction">{{ art('rudolph_panic', '', '이를 악문 루돌프') }}</span>
+        <span class="msg" id="feedback-msg"></span>
+      </div>
+      <button type="button" class="linklike back" id="back-to-tree">← 상자로 돌아가기</button>
+    </article>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/gift.js') }}"></script>{% endblock %}

@@ -1,0 +1,775 @@
+"""루돌프의 배송 사고 — 종강 선물 회수 작전 (Flask)."""
+import csv
+import hmac
+import io
+import json
+import math
+import os
+import re
+import secrets
+import time
+from datetime import datetime, timedelta
+from urllib.parse import quote
+
+import click
+from flask import (Blueprint, Flask, Response, abort, current_app, g, jsonify, redirect,
+                   render_template, request, session, url_for)
+from markupsafe import Markup, escape
+from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import art as art_mod
+import db as dbm
+import texts
+from config import KST, default_config, parse_when
+from puzzles import PuzzleBook
+
+bp = Blueprint("main", __name__)
+
+NICK_RE = re.compile(r"^[가-힣A-Za-z0-9_-]{2,12}$")
+SID_RE = re.compile(r"^\d{8,10}$")
+NEXT_RE = re.compile(r"^/g/\d{1,3}\?k=[A-Za-z0-9_-]{1,64}$")
+WEEKDAYS = "월화수목금토일"
+
+
+# ------------------------------------------------------------------ 기본 헬퍼
+def cfg(key):
+    return current_app.config[key]
+
+
+def now():
+    return cfg("NOW_FN")()
+
+
+def to_ms(dt):
+    return int(dt.timestamp() * 1000)
+
+
+def now_ms():
+    return to_ms(now())
+
+
+def get_db():
+    if "db" not in g:
+        g.db = dbm.connect(cfg("DB_PATH"))
+    return g.db
+
+
+def event_state(dt=None):
+    dt = dt or now()
+    if dt < cfg("EVENT_START_DT"):
+        return "before"
+    if dt >= cfg("EVENT_END_DT"):
+        return "after"
+    return "during"
+
+
+def fmt_date(dt):
+    return f"{dt.year}년 {dt.month}월 {dt.day}일({WEEKDAYS[dt.weekday()]})"
+
+
+def day_bounds_ms(dt):
+    start = dt.astimezone(KST).replace(hour=0, minute=0, second=0, microsecond=0)
+    return to_ms(start), to_ms(start + timedelta(days=1))
+
+
+def current_user():
+    if "_user" in g:
+        return g._user
+    user = None
+    uid = session.get("uid")
+    if uid:
+        user = get_db().execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        if user is None:
+            session.pop("uid", None)
+    g._user = user
+    return user
+
+
+def client_ip():
+    return request.remote_addr or "?"
+
+
+def safe_equal(a, b):
+    return hmac.compare_digest(str(a).encode("utf-8"), str(b).encode("utf-8"))
+
+
+def csrf_token():
+    tok = session.get("csrf")
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+        session["csrf"] = tok
+    return tok
+
+
+def rate_ok(name, ident):
+    """윈도우 내 시도 횟수를 제한한다. 허용되면 이벤트를 기록하고 True."""
+    limit, window = cfg("RATE_LIMITS")[name]
+    key = f"{name}:{ident}"
+    t = now_ms()
+    db = get_db()
+    db.execute("DELETE FROM rate_events WHERE key=? AND ts<?", (key, t - window * 1000))
+    n = db.execute("SELECT COUNT(*) FROM rate_events WHERE key=?", (key,)).fetchone()[0]
+    if n >= limit:
+        return False
+    db.execute("INSERT INTO rate_events(key, ts) VALUES (?, ?)", (key, t))
+    return True
+
+
+def safe_next(value):
+    return value if value and NEXT_RE.match(value) else None
+
+
+# ------------------------------------------------------------------ 도메인 로직
+def count_total(db, uid):
+    return db.execute("SELECT COUNT(*) FROM claims WHERE user_id=?", (uid,)).fetchone()[0]
+
+
+def count_today(db, uid):
+    s, e = day_bounds_ms(now())
+    return db.execute(
+        "SELECT COUNT(*) FROM claims WHERE user_id=? AND claimed_ms>=? AND claimed_ms<?", (uid, s, e)
+    ).fetchone()[0]
+
+
+def ranking(db, include_zero=False):
+    join = "LEFT JOIN" if include_zero else "JOIN"
+    rows = db.execute(
+        f"""SELECT u.id, u.nickname, u.real_name, u.student_id, u.pc_voucher,
+                   COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms
+            FROM users u {join} claims c ON c.user_id = u.id
+            GROUP BY u.id
+            ORDER BY cnt DESC, (last_ms IS NULL), last_ms ASC, u.id ASC"""
+    ).fetchall()
+    out = []
+    for i, r in enumerate(rows, 1):
+        d = dict(r)
+        d["rank"] = i if d["cnt"] else None
+        prizes = cfg("PRIZES")
+        d["prize"] = prizes[i - 1] if d["cnt"] and i <= len(prizes) else 0
+        out.append(d)
+    return out
+
+
+def gift_state(db, user, n):
+    es = event_state()
+    if es != "during":
+        return es
+    uid = user["id"]
+    if db.execute("SELECT 1 FROM claims WHERE user_id=? AND gift_id=?", (uid, n)).fetchone():
+        return "already"
+    if cfg("EXCLUSIVE_CLAIM") and db.execute("SELECT 1 FROM claims WHERE gift_id=?", (n,)).fetchone():
+        return "late"
+    if count_today(db, uid) >= cfg("DAILY_LIMIT"):
+        return "limit"
+    return "open"
+
+
+def unlock_valid(db, uid, n):
+    row = db.execute("SELECT unlocked_ms FROM unlocks WHERE user_id=? AND gift_id=?", (uid, n)).fetchone()
+    return bool(row) and now_ms() - row["unlocked_ms"] <= cfg("UNLOCK_VALID_SEC") * 1000
+
+
+def lock_wait(db, uid, n):
+    """오답 누적이 3의 배수면 마지막 오답 후 60초간 대기. 남은 초(없으면 0)."""
+    row = db.execute(
+        """SELECT COUNT(*) AS c, MAX(ts) AS last FROM attempts
+           WHERE user_id=? AND gift_id=? AND ok=0
+             AND id > COALESCE((SELECT MAX(id) FROM attempts WHERE user_id=? AND gift_id=? AND ok=1), 0)""",
+        (uid, n, uid, n),
+    ).fetchone()
+    if row["c"] and row["c"] % cfg("LOCK_AFTER_WRONG") == 0:
+        until = row["last"] + cfg("LOCK_SECONDS") * 1000
+        remain = until - now_ms()
+        if remain > 0:
+            return math.ceil(remain / 1000)
+    return 0
+
+
+def load_gift(n):
+    """번호 + 토큰(k)이 맞는 선물만 반환, 아니면 404."""
+    if not 1 <= n <= cfg("TOTAL_GIFTS"):
+        abort(404)
+    row = get_db().execute("SELECT * FROM gifts WHERE id=?", (n,)).fetchone()
+    k = request.args.get("k", "")
+    if row is None or not k or not safe_equal(k, row["token"]):
+        abort(404)
+    return row
+
+
+def gift_next_url(n, token):
+    return f"/g/{n}?k={token}"
+
+
+def claim_tx(db, user, n):
+    """회수 등록. 호출 전 BEGIN IMMEDIATE 로 직렬화되어 있어야 한다."""
+    es = event_state()
+    if es != "during":
+        return es
+    uid = user["id"]
+    if db.execute("SELECT 1 FROM claims WHERE user_id=? AND gift_id=?", (uid, n)).fetchone():
+        return "already"
+    if cfg("EXCLUSIVE_CLAIM") and db.execute("SELECT 1 FROM claims WHERE gift_id=?", (n,)).fetchone():
+        return "late"
+    if not unlock_valid(db, uid, n):
+        return "nounlock"
+    if count_today(db, uid) >= cfg("DAILY_LIMIT"):
+        return "limit"
+    db.execute("INSERT INTO claims(user_id, gift_id, claimed_ms) VALUES (?, ?, ?)", (uid, n, now_ms()))
+    db.execute("DELETE FROM unlocks WHERE user_id=? AND gift_id=?", (uid, n))
+    return "ok"
+
+
+# ------------------------------------------------------------------ 요청 훅
+@bp.before_app_request
+def _csrf_guard():
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
+        good = session.get("csrf", "")
+        if not good or not sent or not safe_equal(sent, good):
+            abort(400, description="csrf")
+
+
+@bp.after_app_request
+def _headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("X-Robots-Tag", "noindex")
+    resp.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    )
+    if request.endpoint != "static":
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.app_context_processor
+def _ctx():
+    return {
+        "me": current_user(),
+        "texts": texts,
+        "csrf_token": csrf_token,
+        "daily_limit": cfg("DAILY_LIMIT"),
+        "total_gifts": cfg("TOTAL_GIFTS"),
+        "ev_state": event_state(),
+        "fmt_date": fmt_date,
+        "ev_start": cfg("EVENT_START_DT"),
+        "ev_last": cfg("EVENT_END_DT") - timedelta(seconds=1),
+        "prizes": cfg("PRIZES"),
+    }
+
+
+# ------------------------------------------------------------------ 에러
+def _err(code, title, lines, art_name="santa_crash"):
+    if request.path.endswith("/solve") or request.is_json:
+        return jsonify(ok=False, message=" ".join(lines)), code
+    return render_template("status.html", variant="error", title=title, lines=lines, art_name=art_name), code
+
+
+@bp.app_errorhandler(404)
+def _404(e):
+    return _err(404, texts.NOT_FOUND_TITLE, texts.NOT_FOUND_LINES)
+
+
+@bp.app_errorhandler(400)
+def _400(e):
+    return _err(400, "요청이 만료되었어요", ["페이지를 새로고침한 뒤 다시 시도해 주세요."], "rudolph_panic")
+
+
+@bp.app_errorhandler(405)
+def _405(e):
+    return _err(405, "허용되지 않는 요청이에요", ["처음 화면으로 돌아가 주세요."])
+
+
+@bp.app_errorhandler(500)
+def _500(e):
+    return _err(500, "루돌프가 넘어졌어요", ["잠시 뒤 다시 시도해 주세요."], "rudolph_panic")
+
+
+# ------------------------------------------------------------------ 메인/공통
+@bp.get("/healthz")
+def healthz():
+    get_db().execute("SELECT 1")
+    return "ok"
+
+
+@bp.get("/")
+def index():
+    db = get_db()
+    start, last = cfg("EVENT_START_DT"), cfg("EVENT_END_DT") - timedelta(seconds=1)
+    today = now().date()
+    total_days = (last.date() - start.date()).days + 1
+    es = event_state()
+    if es == "before":
+        status = f"D-{(start.date() - today).days}"
+    elif es == "during":
+        status = f"진행 {(today - start.date()).days + 1}일차 / {total_days}일"
+    else:
+        status = "종료"
+    top5 = ranking(db)[:5]
+    return render_template("index.html", status=status, top5=top5)
+
+
+@bp.get("/leaderboard")
+def leaderboard():
+    rows = ranking(get_db())[:100]
+    me = current_user()
+    return render_template("leaderboard.html", rows=rows, my_id=me["id"] if me else None)
+
+
+@bp.get("/bundle")
+def bundle():
+    me = current_user()
+    if not me:
+        return redirect(url_for("main.login"))
+    db = get_db()
+    claimed = {r["gift_id"] for r in db.execute("SELECT gift_id FROM claims WHERE user_id=?", (me["id"],))}
+    rank = next((r["rank"] for r in ranking(db) if r["id"] == me["id"]), None)
+    return render_template(
+        "bundle.html", slots=current_app.config["TREE_SLOTS"], claimed=claimed,
+        mine=len(claimed), today=count_today(db, me["id"]), rank=rank,
+    )
+
+
+# ------------------------------------------------------------------ 가입/로그인
+def _login(user):
+    session.clear()
+    session.permanent = True
+    session["uid"] = user["id"]
+    csrf_token()
+
+
+@bp.route("/signup", methods=["GET", "POST"])
+def signup():
+    nxt = safe_next(request.values.get("next"))
+    form, error = {}, None
+    if request.method == "POST":
+        form = {k: request.form.get(k, "").strip() for k in ("nickname", "real_name", "student_id")}
+        pw = request.form.get("password", "")
+        consent = request.form.get("consent") == "on"
+        if not rate_ok("signup", client_ip()):
+            error = "시도 횟수가 너무 많아요. 잠시 후 다시 해 주세요."
+        elif not NICK_RE.match(form["nickname"]):
+            error = "닉네임은 2~12자의 한글/영문/숫자/_/- 만 쓸 수 있어요."
+        elif not form["real_name"] or len(form["real_name"]) > 20:
+            error = "이름을 입력해 주세요. (20자 이내)"
+        elif not SID_RE.match(form["student_id"]):
+            error = "학번은 숫자 8~10자리로 입력해 주세요."
+        elif len(pw) < 6 or len(pw) > 128:
+            error = "비밀번호는 6자 이상이어야 해요."
+        elif not consent:
+            error = "개인정보 수집·이용에 동의해 주세요."
+        else:
+            db = get_db()
+            try:
+                cur = db.execute(
+                    "INSERT INTO users(nickname, nickname_lower, real_name, student_id, pw_hash, created_ms) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (form["nickname"], form["nickname"].lower(), form["real_name"], form["student_id"],
+                     generate_password_hash(pw, method=cfg("HASH_METHOD")), now_ms()),
+                )
+            except Exception as ex:  # sqlite3.IntegrityError
+                msg = str(ex)
+                if "nickname" in msg:
+                    error = "이미 사용 중인 닉네임이에요."
+                elif "student_id" in msg:
+                    error = "이미 가입된 학번이에요."
+                else:
+                    raise
+            else:
+                _login({"id": cur.lastrowid})
+                return redirect(nxt or url_for("main.index"))
+    return render_template("signup.html", form=form, error=error, nxt=nxt)
+
+
+@bp.route("/login", methods=["GET", "POST"])
+def login():
+    nxt = safe_next(request.values.get("next"))
+    error, nick = None, ""
+    if request.method == "POST":
+        nick = request.form.get("nickname", "").strip()
+        pw = request.form.get("password", "")
+        if not rate_ok("login", client_ip()):
+            error = "시도 횟수가 너무 많아요. 잠시 후 다시 해 주세요."
+        else:
+            user = get_db().execute("SELECT * FROM users WHERE nickname_lower=?", (nick.lower(),)).fetchone()
+            ok = bool(user) and check_password_hash(user["pw_hash"], pw)
+            if ok:
+                _login(user)
+                return redirect(nxt or url_for("main.index"))
+            error = "닉네임 또는 비밀번호가 맞지 않아요."
+    return render_template("login.html", error=error, nick=nick, nxt=nxt)
+
+
+@bp.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("main.index"))
+
+
+# ------------------------------------------------------------------ 선물(QR) 흐름
+def status_view(variant, n, mine=None, today=None):
+    """상태/결과 화면 구성. 문구는 texts.py 에서 가져온다."""
+    fmt = dict(n=f"{n:02d}", limit=cfg("DAILY_LIMIT"), total=cfg("TOTAL_GIFTS"), mine=mine, today=today,
+               start=fmt_date(cfg("EVENT_START_DT")))
+    table = {
+        "success": (texts.SUCCESS_TITLE, texts.SUCCESS_LINES, "rudolph_happy"),
+        "already": (texts.ALREADY_TITLE, texts.ALREADY_LINES, "rudolph_happy"),
+        "limit": (texts.LIMIT_TITLE, texts.LIMIT_LINES, "santa_tired"),
+        "late": (texts.LATE_TITLE, texts.LATE_LINES, "rudolph_grumpy"),
+        "before": (texts.BEFORE_TITLE, texts.BEFORE_LINES, "rudolph_run"),
+        "after": (texts.AFTER_TITLE, texts.AFTER_LINES, "rudolph_grumpy"),
+    }
+    title, lines, art_name = table[variant]
+    return render_template(
+        "status.html", variant=variant, n=n, art_name=art_name,
+        title=title.format(**fmt), lines=[ln.format(**fmt) for ln in lines],
+    )
+
+
+@bp.get("/g/<int:n>")
+def gift(n):
+    row = load_gift(n)
+    user = current_user()
+    if not user:
+        return redirect(url_for("main.signup", next=gift_next_url(n, row["token"])))
+    db = get_db()
+    state = gift_state(db, user, n)
+    if state != "open":
+        return status_view(state, n)
+    book = current_app.config["PUZZLE_BOOK"]
+    puzzle = book.public(book.for_gift(n))
+    start = cfg("EVENT_START_DT")
+    return render_template(
+        "gift.html", n=n, token=row["token"], puzzle=puzzle,
+        unlocked=unlock_valid(db, user["id"], n), wait=lock_wait(db, user["id"], n),
+        waybill=f"{start.year}-{start:%m%d}-{n:02d}", today_str=f"{now():%Y-%m-%d}",
+        intro=[ln.format(n=f"{n:02d}") for ln in texts.INTRO_LINES],
+    )
+
+
+@bp.post("/g/<int:n>/solve")
+def solve(n):
+    row = load_gift(n)
+    user = current_user()
+    if not user:
+        return jsonify(ok=False, state="login", message="로그인이 필요해요."), 401
+    db = get_db()
+    state = gift_state(db, user, n)
+    if state != "open":
+        return jsonify(ok=False, state=state, message="지금은 회수할 수 없는 선물이에요."), 409
+    if not rate_ok("solve", user["id"]):
+        return jsonify(ok=False, locked=True, retry_after=60, message=texts.LOCKED_MESSAGE), 429
+    wait = lock_wait(db, user["id"], n)
+    if wait:
+        return jsonify(ok=False, locked=True, retry_after=wait, message=texts.LOCKED_MESSAGE), 429
+    book = current_app.config["PUZZLE_BOOK"]
+    puzzle = book.for_gift(n)
+    data = request.get_json(silent=True) or {}
+    submitted = data.get("answers") if puzzle["type"] == "multi" else data.get("answer")
+    correct = book.check(puzzle, submitted)
+    t = now_ms()
+    db.execute("INSERT INTO attempts(user_id, gift_id, ts, ok) VALUES (?,?,?,?)", (user["id"], n, t, 1 if correct else 0))
+    if correct:
+        db.execute("INSERT OR REPLACE INTO unlocks(user_id, gift_id, unlocked_ms) VALUES (?,?,?)", (user["id"], n, t))
+        return jsonify(ok=True, message=texts.UNLOCKED_MESSAGE)
+    wait = lock_wait(db, user["id"], n)
+    return jsonify(ok=False, locked=bool(wait), retry_after=wait,
+                   message=texts.LOCKED_MESSAGE if wait else texts.WRONG_MESSAGE)
+
+
+@bp.post("/g/<int:n>/claim")
+def claim(n):
+    row = load_gift(n)
+    user = current_user()
+    if not user:
+        return redirect(url_for("main.signup", next=gift_next_url(n, row["token"])))
+    db = get_db()
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        result = claim_tx(db, user, n)
+        db.execute("COMMIT")
+    except Exception:
+        db.execute("ROLLBACK")
+        raise
+    if result == "ok":
+        return redirect(f"/g/{n}/done?k={row['token']}", code=303)
+    if result == "nounlock":
+        return render_template(
+            "status.html", variant="error", n=n, art_name="rudolph_panic",
+            title="자물쇠가 아직 잠겨 있어요", lines=["먼저 퍼즐을 풀어 자물쇠를 열어 주세요."],
+            back=gift_next_url(n, row["token"]),
+        ), 403
+    return redirect(gift_next_url(n, row["token"]), code=303)
+
+
+@bp.get("/g/<int:n>/done")
+def done(n):
+    row = load_gift(n)
+    user = current_user()
+    if not user:
+        return redirect(url_for("main.signup", next=gift_next_url(n, row["token"])))
+    db = get_db()
+    if not db.execute("SELECT 1 FROM claims WHERE user_id=? AND gift_id=?", (user["id"], n)).fetchone():
+        return redirect(gift_next_url(n, row["token"]))
+    return status_view("success", n, mine=count_total(db, user["id"]), today=count_today(db, user["id"]))
+
+
+# ------------------------------------------------------------------ 관리자
+def admin_enabled():
+    return bool(cfg("ADMIN_PASSWORD"))
+
+
+def require_admin():
+    if not admin_enabled():
+        abort(404)
+    return bool(session.get("admin"))
+
+
+def _csv_safe(v):
+    v = "" if v is None else str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+@bp.get("/admin")
+def admin():
+    if not require_admin():
+        return render_template("admin_login.html", error=None)
+    db = get_db()
+    book = current_app.config["PUZZLE_BOOK"]
+    s, e = day_bounds_ms(now())
+    totals = {
+        "users": db.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+        "claims": db.execute("SELECT COUNT(*) FROM claims").fetchone()[0],
+        "today": db.execute("SELECT COUNT(*) FROM claims WHERE claimed_ms>=? AND claimed_ms<?", (s, e)).fetchone()[0],
+    }
+    daily = {}
+    for r in db.execute("SELECT claimed_ms FROM claims"):
+        d = datetime.fromtimestamp(r["claimed_ms"] / 1000, KST).strftime("%Y-%m-%d")
+        daily[d] = daily.get(d, 0) + 1
+    att = {r["gift_id"]: r for r in db.execute(
+        "SELECT gift_id, COUNT(*) AS total, SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) AS wrong FROM attempts GROUP BY gift_id")}
+    gifts, pz = [], {}
+    for r in db.execute(
+        """SELECT g.id, g.location, g.last_checked_ms, COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms
+           FROM gifts g LEFT JOIN claims c ON c.gift_id = g.id GROUP BY g.id ORDER BY g.id"""):
+        pid = book.puzzle_id_for(r["id"])
+        gifts.append(dict(r, puzzle=pid))
+        a = att.get(r["id"])
+        if a:
+            p = pz.setdefault(pid, {"total": 0, "wrong": 0})
+            p["total"] += a["total"]
+            p["wrong"] += a["wrong"] or 0
+    puzzle_stats = [{"id": p["id"], "level": p["level"], **pz.get(p["id"], {"total": 0, "wrong": 0})} for p in book.items]
+    return render_template("admin.html", totals=totals, daily=sorted(daily.items()), gifts=gifts,
+                           puzzle_stats=puzzle_stats, people=ranking(db, include_zero=True))
+
+
+@bp.post("/admin/login")
+def admin_login():
+    if not admin_enabled():
+        abort(404)
+    if not rate_ok("admin", client_ip()):
+        return render_template("admin_login.html", error="시도 횟수가 너무 많아요."), 429
+    if safe_equal(request.form.get("password", ""), cfg("ADMIN_PASSWORD")):
+        session["admin"] = True
+        return redirect(url_for("main.admin"))
+    return render_template("admin_login.html", error="비밀번호가 맞지 않아요."), 403
+
+
+@bp.post("/admin/logout")
+def admin_logout():
+    session.pop("admin", None)
+    return redirect(url_for("main.index"))
+
+
+@bp.post("/admin/gift/<int:n>/location")
+def admin_location(n):
+    if not require_admin():
+        abort(403)
+    get_db().execute("UPDATE gifts SET location=? WHERE id=?", (request.form.get("location", "").strip()[:200], n))
+    return redirect(url_for("main.admin") + f"#gift-{n}")
+
+
+@bp.post("/admin/gift/<int:n>/check")
+def admin_check(n):
+    if not require_admin():
+        abort(403)
+    get_db().execute("UPDATE gifts SET last_checked_ms=? WHERE id=?", (now_ms(), n))
+    return redirect(url_for("main.admin") + f"#gift-{n}")
+
+
+@bp.post("/admin/user/<int:uid>/voucher")
+def admin_voucher(uid):
+    if not require_admin():
+        abort(403)
+    get_db().execute("UPDATE users SET pc_voucher = 1 - pc_voucher WHERE id=?", (uid,))
+    return redirect(url_for("main.admin") + "#people")
+
+
+@bp.get("/admin/export.csv")
+def admin_export():
+    if not require_admin():
+        abort(403)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["순위", "닉네임", "이름", "학번", "회수 개수", "마지막 회수 시각", "상금", "PC방 이용권 지급"])
+    for r in ranking(get_db(), include_zero=True):
+        last = datetime.fromtimestamp(r["last_ms"] / 1000, KST).strftime("%Y-%m-%d %H:%M:%S") if r["last_ms"] else ""
+        w.writerow([r["rank"] or "", _csv_safe(r["nickname"]), _csv_safe(r["real_name"]), _csv_safe(r["student_id"]),
+                    r["cnt"], last, r["prize"] or "", "O" if r["pc_voucher"] else ""])
+    body = "﻿" + buf.getvalue()  # 엑셀용 BOM
+    return Response(body, mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=rudolph_participants.csv"})
+
+
+# ------------------------------------------------------------------ 앱 팩토리
+def create_app(overrides=None):
+    app = Flask(__name__)
+    conf = default_config()
+    conf.update(overrides or {})
+    app.config.update(conf)
+    if app.config["NOW_FN"] is None:
+        app.config["NOW_FN"] = lambda: datetime.now(KST)
+    app.config["EVENT_START_DT"] = parse_when(app.config["EVENT_START"])
+    app.config["EVENT_END_DT"] = parse_when(app.config["EVENT_END"], end=True)
+
+    if not app.config["SECRET_KEY"]:  # data/.secret_key 자동 생성
+        kp = os.path.join(os.path.dirname(os.path.abspath(app.config["DB_PATH"])), ".secret_key")
+        os.makedirs(os.path.dirname(kp), exist_ok=True)
+        if not os.path.exists(kp):
+            with open(kp, "w") as f:
+                f.write(secrets.token_hex(32))
+            os.chmod(kp, 0o600)
+        app.config["SECRET_KEY"] = open(kp).read().strip()
+
+    app.config.update(
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=app.config["BASE_URL"].startswith("https"),
+        PERMANENT_SESSION_LIFETIME=timedelta(days=45),
+        MAX_CONTENT_LENGTH=64 * 1024,
+    )
+    if app.config["TRUST_PROXY"]:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    app.config["PUZZLE_BOOK"] = PuzzleBook(app.config["PUZZLE_PATH"], app.config["PUZZLE_MAP_PATH"])
+    with open(os.path.join(app.static_folder, "tree_slots.json"), encoding="utf-8") as f:
+        app.config["TREE_SLOTS"] = json.load(f)
+
+    # 이미지 에셋: static/img/<name>.(png|webp|jpg|svg) 가 있으면 사용, 없으면 SVG 플레이스홀더
+    _exists = {}
+
+    def find_asset(name):
+        hit = _exists.get(name)
+        if hit and time.time() - hit[0] < 10:
+            return hit[1]
+        found = None
+        for ext in ("png", "webp", "jpg", "jpeg", "svg", "gif"):
+            if os.path.exists(os.path.join(app.static_folder, "img", f"{name}.{ext}")):
+                found = f"img/{name}.{ext}"
+                break
+        _exists[name] = (time.time(), found)
+        return found
+
+    @app.template_global()
+    def art(name, cls="", alt=""):
+        f = find_asset(name)
+        if f:
+            return Markup('<img class="art art-{n} {c}" src="{u}" alt="{a}" loading="lazy" decoding="async">').format(
+                n=name, c=cls, u=url_for("static", filename=f), a=alt)
+        if name == "sync_logo":
+            return Markup('<span class="logo-text {}">SYNC</span>').format(cls)
+        svg = art_mod.placeholder(name)
+        return Markup('<span class="art art-{n} {c}" role="img" aria-label="{a}">{s}</span>').format(
+            n=name, c=cls, a=alt, s=Markup(svg))
+
+    @app.template_filter("kst")
+    def kst(ms):
+        if not ms:
+            return "-"
+        return datetime.fromtimestamp(ms / 1000, KST).strftime("%m-%d %H:%M")
+
+    @app.teardown_appcontext
+    def _close(_exc):
+        conn = g.pop("db", None)
+        if conn is not None:
+            conn.close()
+
+    app.register_blueprint(bp)
+    register_cli(app)
+    return app
+
+
+# ------------------------------------------------------------------ CLI
+def register_cli(app):
+    @app.cli.command("init-db")
+    def init_db_cmd():
+        """테이블 생성 + QR 토큰 시드 (재실행해도 토큰 유지)."""
+        conn = dbm.connect(app.config["DB_PATH"])
+        dbm.init_db(conn, app.config["TOTAL_GIFTS"])
+        conn.close()
+        click.echo(f"DB 준비 완료: {app.config['DB_PATH']} (선물 {app.config['TOTAL_GIFTS']}개)")
+
+    @app.cli.command("make-qr")
+    @click.option("--out", default="qr_out", show_default=True, help="출력 폴더")
+    def make_qr_cmd(out):
+        """QR SVG 30개 + A4 인쇄용 sheet.html (한 페이지 6개, 오류정정 Q)."""
+        import segno
+        conn = dbm.connect(app.config["DB_PATH"])
+        rows = conn.execute("SELECT id, token FROM gifts ORDER BY id").fetchall()
+        conn.close()
+        if not rows:
+            raise click.ClickException("선물이 없습니다. 먼저 flask --app app init-db 를 실행하세요.")
+        os.makedirs(out, exist_ok=True)
+        base = app.config["BASE_URL"].rstrip("/")
+        cards = []
+        for r in rows:
+            url = f"{base}/g/{r['id']}?k={r['token']}"
+            qr = segno.make(url, error="q")
+            qr.save(os.path.join(out, f"gift_{r['id']:02d}.svg"), scale=10, border=2)
+            cards.append(f'<div class="card"><div class="qr">{qr.svg_inline(scale=6, border=2)}</div>'
+                         f'<div class="no">선물 #{r["id"]:02d}</div><div class="sub">루돌프의 배송 사고 · 종강 선물 회수 작전</div></div>')
+        pages = "".join('<section class="page">' + "".join(cards[i:i + 6]) + "</section>" for i in range(0, len(cards), 6))
+        html = (
+            '<!doctype html><html lang="ko"><meta charset="utf-8"><title>QR 인쇄용</title><style>'
+            "@page{size:A4;margin:10mm}body{margin:0;font-family:system-ui,sans-serif}"
+            ".page{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:6mm;height:277mm;page-break-after:always}"
+            ".card{border:1px dashed #888;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4mm}"
+            ".qr svg{width:68mm;height:68mm}.no{font-size:22pt;font-weight:800;margin-top:2mm}.sub{font-size:9pt;color:#555}"
+            f"</style><body>{pages}</body></html>"
+        )
+        with open(os.path.join(out, "sheet.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+        click.echo(f"{len(rows)}개 QR 생성: {os.path.abspath(out)} (sheet.html 을 브라우저에서 인쇄)")
+
+    @app.cli.command("reset-data")
+    @click.option("--yes", is_flag=True, help="확인 없이 실행")
+    def reset_data_cmd(yes):
+        """테스트 데이터(참가자/회수/시도) 삭제. QR 토큰과 설치 위치는 유지."""
+        if not yes:
+            click.confirm("모든 참가자·회수 기록을 삭제합니다. 계속할까요?", abort=True)
+        conn = dbm.connect(app.config["DB_PATH"])
+        for t in ("claims", "unlocks", "attempts", "rate_events", "users"):
+            conn.execute(f"DELETE FROM {t}")
+        conn.execute("UPDATE gifts SET last_checked_ms=NULL")
+        conn.close()
+        click.echo("초기화 완료 (토큰/위치 유지)")
+
+    @app.cli.command("purge-personal")
+    @click.option("--yes", is_flag=True, help="확인 없이 실행")
+    def purge_cmd(yes):
+        """행사 종료 후 이름·학번 삭제 (닉네임·기록은 유지)."""
+        if not yes:
+            click.confirm("모든 참가자의 이름·학번을 영구 삭제합니다. 시상 확인이 끝났나요?", abort=True)
+        conn = dbm.connect(app.config["DB_PATH"])
+        conn.execute("UPDATE users SET real_name='', student_id=NULL")
+        conn.close()
+        click.echo("이름·학번 삭제 완료")
+
+
+def make_app():
+    return create_app()

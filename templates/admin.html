@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}관리자{% endblock %}
+{% block body_class %}admin{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="row-between">
+    <h1>관리자 대시보드</h1>
+    <form method="post" action="{{ url_for('main.admin_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn ghost small-btn">로그아웃</button></form>
+  </div>
+  <div class="stats">
+    <div><b>{{ totals.users }}</b><span>총 참가자</span></div>
+    <div><b>{{ totals.claims }}</b><span>총 회수</span></div>
+    <div><b>{{ totals.today }}</b><span>오늘 회수</span></div>
+  </div>
+  <h3>일자별 회수 수</h3>
+  {% if daily %}<table class="table"><tr>{% for d, c in daily %}<th>{{ d[5:] }}</th>{% endfor %}</tr><tr>{% for d, c in daily %}<td>{{ c }}</td>{% endfor %}</tr></table>{% else %}<p class="muted">기록 없음</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>QR 30개</h2>
+  <div class="scroll-x">
+  <table class="table small">
+    <thead><tr><th>#</th><th>설치 위치</th><th>점검</th><th>회수</th><th>마지막 회수</th><th>퍼즐</th></tr></thead>
+    <tbody>
+    {% for g in gifts %}
+    <tr id="gift-{{ g.id }}">
+      <td>{{ '%02d' % g.id }}</td>
+      <td>
+        <form method="post" action="{{ url_for('main.admin_location', n=g.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input name="location" value="{{ g.location }}" placeholder="TODO: 설치 위치" maxlength="200">
+          <button class="btn ghost small-btn">저장</button>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="{{ url_for('main.admin_check', n=g.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn small-btn">점검 완료</button>
+        </form>
+        <small>{{ g.last_checked_ms|kst }}</small>
+      </td>
+      <td>{{ g.cnt }}</td>
+      <td>{{ g.last_ms|kst }}</td>
+      <td>P{{ g.puzzle }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>퍼즐별 오답률</h2>
+  <table class="table small">
+    <thead><tr><th>퍼즐</th><th>난이도</th><th>제출</th><th>오답</th><th>오답률</th></tr></thead>
+    <tbody>
+    {% for p in puzzle_stats %}
+    <tr><td>P{{ p.id }}</td><td>{{ p.level }}</td><td>{{ p.total }}</td><td>{{ p.wrong }}</td><td>{{ ((p.wrong * 100 / p.total)|round(1) ~ '%') if p.total else '-' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card" id="people">
+  <div class="row-between"><h2>참가자</h2><a class="btn small-btn" href="{{ url_for('main.admin_export') }}">CSV 내보내기</a></div>
+  <div class="scroll-x">
+  <table class="table small">
+    <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>개수</th><th>PC방 이용권</th></tr></thead>
+    <tbody>
+    {% for r in people %}
+    <tr>
+      <td>{{ r.rank or '-' }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td>{{ r.cnt }}</td>
+      <td>
+        <form method="post" action="{{ url_for('main.admin_voucher', uid=r.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn small-btn {{ '' if r.pc_voucher else 'ghost' }}">{{ '지급 완료' if r.pc_voucher else '미지급' }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

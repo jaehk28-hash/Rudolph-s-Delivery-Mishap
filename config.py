@@ -1,0 +1,59 @@
+"""환경변수 기반 설정."""
+import os
+from datetime import datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))  # Asia/Seoul (DST 없음)
+
+
+def env_bool(name, default=False):
+    v = os.environ.get(name)
+    if v is None:
+        return default
+    return v.strip().lower() in ("1", "true", "yes", "on")
+
+
+def parse_when(value, end=False):
+    """'2026-11-30' 또는 '2026-11-30T09:00:00' -> KST aware datetime.
+    날짜만 주어진 end 값은 해당 날짜 다음 날 00:00 (배타적 상한)으로 변환한다."""
+    value = value.strip()
+    dt = datetime.fromisoformat(value)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=KST)
+    if end and len(value) <= 10:
+        dt = dt + timedelta(days=1)
+    elif end:
+        dt = dt + timedelta(seconds=1)  # 23:59:59 까지 포함
+    return dt
+
+
+def default_config():
+    base = os.path.dirname(os.path.abspath(__file__))
+    return {
+        "SECRET_KEY": os.environ.get("SECRET_KEY", ""),
+        "DB_PATH": os.environ.get("DB_PATH", os.path.join(base, "data", "rudolph.db")),
+        "EVENT_START": os.environ.get("EVENT_START", "2026-11-30"),
+        "EVENT_END": os.environ.get("EVENT_END", "2026-12-11"),
+        "DAILY_LIMIT": int(os.environ.get("DAILY_LIMIT", "5")),
+        "TOTAL_GIFTS": int(os.environ.get("TOTAL_GIFTS", "30")),
+        "ADMIN_PASSWORD": os.environ.get("ADMIN_PASSWORD", ""),
+        "BASE_URL": os.environ.get("BASE_URL", "http://localhost:8000"),
+        "EXCLUSIVE_CLAIM": env_bool("EXCLUSIVE_CLAIM", False),
+        "TRUST_PROXY": env_bool("TRUST_PROXY", False),
+        "PORT": int(os.environ.get("PORT", "8000")),
+        # 내부 설정
+        "NOW_FN": None,  # 테스트에서 시간을 주입 (인자 없는 callable -> aware datetime)
+        "HASH_METHOD": "pbkdf2:sha256:260000",
+        "PUZZLE_PATH": os.path.join(base, "puzzle_data", "puzzles.json"),
+        "PUZZLE_MAP_PATH": os.path.join(base, "data", "puzzle_map.json"),
+        "PRIZES": [30000, 20000, 20000, 10000, 10000, 10000],
+        "UNLOCK_VALID_SEC": 30 * 60,
+        "LOCK_AFTER_WRONG": 3,
+        "LOCK_SECONDS": 60,
+        # (허용 횟수, 윈도우 초)
+        "RATE_LIMITS": {
+            "signup": (20, 600),
+            "login": (20, 600),
+            "admin": (10, 600),
+            "solve": (60, 600),
+        },
+    }

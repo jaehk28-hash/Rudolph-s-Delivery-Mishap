@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a1020">
+  <title>{% block title %}{{ texts.EVENT_TITLE }}{% endblock %} · SYNC</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <div class="bg-village" aria-hidden="true">{{ art('bg_village') }}</div>
+  <div class="snow" id="snow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" href="{{ url_for('main.index') }}" aria-label="처음으로">
+      {{ art('sync_logo', 'logo', 'SYNC') }}
+      <span class="brand-title">{{ texts.EVENT_TITLE }}</span>
+    </a>
+    <nav class="nav">
+      <a href="{{ url_for('main.leaderboard') }}">순위표</a>
+      <a href="{{ url_for('main.bundle') }}">내 보따리</a>
+      {% if me %}
+      <form method="post" action="{{ url_for('main.logout') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="linklike" type="submit">로그아웃</button>
+      </form>
+      {% else %}
+      <a href="{{ url_for('main.login') }}">로그인</a>
+      {% endif %}
+      <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="false" aria-label="소리 켜기/끄기">🔕</button>
+    </nav>
+  </header>
+
+  <main class="wrap">{% block content %}{% endblock %}</main>
+
+  <footer class="site-footer">
+    {% for line in texts.FOOTER_LINES %}<p>{{ line }}</p>{% endfor %}
+    <p>
+      인스타그램 <a href="{{ texts.INSTAGRAM[1] }}" target="_blank" rel="noopener">{{ texts.INSTAGRAM[0] }}</a> ·
+      문의 <a href="{{ texts.LINKTREE[1] }}" target="_blank" rel="noopener">{{ texts.LINKTREE[0] }}</a>
+    </p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/sound.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}참가 등록{% endblock %}
+{% block content %}
+<section class="card form-card">
+  <p class="mono label">대원 등록 · AGENT REGISTRATION</p>
+  <h1>참가 등록</h1>
+  {% if nxt %}<p class="notice">스캔한 선물이 기다리고 있어요! 등록하면 바로 돌아가요. 🎁</p>{% endif %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('main.signup') }}" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ nxt or '' }}">
+    <label>닉네임 <small>(순위표에 공개 · 2~12자 한글/영문/숫자/_/-)</small>
+      <input name="nickname" value="{{ form.nickname }}" required minlength="2" maxlength="12" autocapitalize="off">
+    </label>
+    <label>이름 <small>(비공개)</small>
+      <input name="real_name" value="{{ form.real_name }}" required maxlength="20">
+    </label>
+    <label>학번 <small>(비공개 · 숫자 8~10자리)</small>
+      <input name="student_id" value="{{ form.student_id }}" required inputmode="numeric" pattern="[0-9]{8,10}" maxlength="10">
+    </label>
+    <label>비밀번호 <small>(6자 이상)</small>
+      <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="new-password">
+    </label>
+    <label class="check"><input type="checkbox" name="consent" required>
+      <span><b>개인정보 수집·이용 동의</b><br><small>{{ texts.CONSENT_TEXT }}</small></span>
+    </label>
+    <button class="btn" type="submit">등록하고 시작하기</button>
+  </form>
+  <p class="small center">이미 등록했나요? <a href="{{ url_for('main.login', next=nxt) if nxt else url_for('main.login') }}">로그인</a></p>
+</section>
+{% endblock %}

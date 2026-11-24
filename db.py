@@ -1,0 +1,73 @@
+"""SQLite(WAL) 접근. 요청마다 연결을 열고, 쓰기 트랜잭션은 BEGIN IMMEDIATE 로 직렬화한다."""
+import os
+import secrets
+import sqlite3
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nickname TEXT NOT NULL,
+    nickname_lower TEXT NOT NULL UNIQUE,
+    real_name TEXT NOT NULL DEFAULT '',
+    student_id TEXT UNIQUE,
+    pw_hash TEXT NOT NULL,
+    created_ms INTEGER NOT NULL,
+    pc_voucher INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS gifts (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL,
+    location TEXT NOT NULL DEFAULT '',
+    last_checked_ms INTEGER
+);
+CREATE TABLE IF NOT EXISTS claims (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    gift_id INTEGER NOT NULL REFERENCES gifts(id),
+    claimed_ms INTEGER NOT NULL,
+    UNIQUE(user_id, gift_id)
+);
+CREATE INDEX IF NOT EXISTS idx_claims_gift ON claims(gift_id);
+CREATE INDEX IF NOT EXISTS idx_claims_time ON claims(claimed_ms);
+CREATE TABLE IF NOT EXISTS unlocks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    gift_id INTEGER NOT NULL REFERENCES gifts(id),
+    unlocked_ms INTEGER NOT NULL,
+    PRIMARY KEY (user_id, gift_id)
+);
+CREATE TABLE IF NOT EXISTS attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    gift_id INTEGER NOT NULL REFERENCES gifts(id),
+    ts INTEGER NOT NULL,
+    ok INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attempts_ug ON attempts(user_id, gift_id, id);
+CREATE TABLE IF NOT EXISTS rate_events (
+    key TEXT NOT NULL,
+    ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rate_key ON rate_events(key, ts);
+"""
+
+
+def connect(path):
+    d = os.path.dirname(os.path.abspath(path))
+    os.makedirs(d, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=15, isolation_level=None)  # 수동 트랜잭션
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=15000")
+    return conn
+
+
+def init_db(conn, total_gifts):
+    """테이블 생성 + QR 토큰 시드. 재실행해도 기존 토큰은 유지된다."""
+    conn.executescript(SCHEMA)
+    for n in range(1, total_gifts + 1):
+        conn.execute(
+            "INSERT OR IGNORE INTO gifts(id, token) VALUES (?, ?)",
+            (n, secrets.token_urlsafe(12)),
+        )

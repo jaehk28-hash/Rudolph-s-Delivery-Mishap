@@ -1,0 +1,20 @@
+# /etc/systemd/system/rudolph.service
+# 경로(/opt/rudolph)와 사용자(ubuntu)는 VM 환경에 맞게 바꾸세요.
+[Unit]
+Description=Rudolph's Delivery Mishap (Flask + gunicorn)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/opt/rudolph
+EnvironmentFile=/opt/rudolph/.env
+# SQLite(WAL) 를 쓰므로 프로세스는 1개, 동시 처리는 스레드로 합니다.
+# PORT 는 앱 라우팅이 포워딩하는 포트와 같아야 합니다. (확인 필요)
+ExecStart=/opt/rudolph/.venv/bin/gunicorn --workers 1 --threads 4 --bind 0.0.0.0:${PORT} --access-logfile - wsgi:app
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

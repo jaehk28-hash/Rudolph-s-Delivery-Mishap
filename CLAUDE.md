@@ -1,0 +1,30 @@
+# 루돌프의 배송 사고 — 종강 선물 회수 작전 (Flask)
+
+경희대 컴퓨터공학부 학생회 SYNC 종강맞이 행사 사이트. 선물 QR 30개를 스캔 → 퍼즐로 자물쇠 해제 → 회수(1개 = 1점).
+행사 기간 2026-11-30 ~ 2026-12-11 (KST). 배포: 학교 클라우드 VM (Ubuntu 22.04, **Python 3.10**), gunicorn `--workers 1 --threads 4`.
+
+## 구조
+- `app.py` 라우트/검증/회수 트랜잭션/관리자/CLI (`create_app`). `wsgi.py` 는 gunicorn 진입점
+- `config.py` 환경변수 · `db.py` SQLite(WAL) 스키마 · `puzzles.py` 퍼즐 로딩/정답 검증 · `texts.py` 화면 문구 · `art.py` 이미지 플레이스홀더(SVG)
+- `puzzle_data/puzzles.json` 퍼즐 정의 + **정답** (서버 전용. static/templates 에 두지 말 것)
+- `templates/` Jinja, `static/` css·js·`tree_slots.json`(보따리 트리 칸 좌표)·`img/`(에셋을 넣는 곳)
+- `tests/` pytest, `deploy/rudolph.service` systemd, `data/`(DB, gitignore), `qr_out/`(gitignore)
+- `start.py/` 는 파일이 아니라 폴더(초기 `Hello` 예제). 건드리지 않음
+
+## 실행 / 테스트
+```
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+cp .env.example .env
+.venv/bin/flask --app app init-db          # 테이블 + QR 토큰 30개 (재실행해도 토큰 유지)
+.venv/bin/flask --app app run --debug      # http://127.0.0.1:5000
+.venv/bin/python -m pytest -q
+```
+CLI: `init-db`, `make-qr [--out qr_out]`, `reset-data [--yes]`, `purge-personal [--yes]`.
+
+## 지켜야 할 규칙
+- 퍼즐 정답을 HTML/JS/JSON 응답/정적 파일로 내보내지 않는다 (`PuzzleBook.public()` 만 클라이언트로). 테스트가 검사함
+- 회수는 `claim_tx` 의 `BEGIN IMMEDIATE` 트랜잭션 안에서만. 퍼즐 unlock(30분) 없이는 회수 불가
+- 모든 POST 는 CSRF(폼 `csrf_token`, fetch 는 `X-CSRF-Token`). `next` 는 `/g/숫자?k=토큰` 형식만 허용
+- 시간은 `NOW_FN`(config) 으로 주입 → 테스트에서 날짜 변경. 외부 CDN 사용 금지
+- 이미지: `static/img/<이름>.png|webp|jpg|svg` 가 있으면 사용, 없으면 `art.py` SVG. 레퍼런스 이미지·기업 로고는 저장소에 넣지 않는다
+- 확인 없이 git push / force push / 머지 커밋 금지. 커밋은 요청 시에만

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="alert-banner" role="alert">
+  <span class="mono">[긴급]</span>
+  <strong>전정대 일대 선물 30개 분실</strong>
+  <span>루돌프의 배송 완료를 도와주세요!</span>
+</section>
+
+<section class="hero card">
+  <div class="hero-art">{{ art('rudolph_panic', '', '당황한 루돌프') }}</div>
+  <div>
+    <p class="mono label">CASE FILE · STATUS: MISDELIVERED</p>
+    <h1>{{ texts.EVENT_TITLE }}</h1>
+    <p class="subtitle">{{ texts.EVENT_SUBTITLE }}</p>
+    <p class="status-pill {{ ev_state }}">{{ status }}</p>
+    <p class="small">{{ texts.HOST }}</p>
+  </div>
+</section>
+
+<section class="card">
+  <h2>참여 방법</h2>
+  <ol class="steps">
+    <li><span class="step-no">1</span><b>QR 발견</b><span>전정대 공용 공간에 숨겨진 선물 QR을 찾아 스캔해요.</span></li>
+    <li><span class="step-no">2</span><b>퍼즐로 자물쇠 풀기</b><span>선물마다 걸린 자물쇠 퍼즐을 풀어요.</span></li>
+    <li><span class="step-no">3</span><b>선물 회수</b><span>자물쇠가 풀리면 [선물 회수하기]! 1개 = 1점이에요.</span></li>
+    <li><span class="step-no">4</span><b>순위 경쟁</b><span>가장 많이 회수한 우수 회수 대원이 상품을 받아요.</span></li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>작전 개요</h2>
+  <dl class="facts">
+    <dt>기간</dt><dd>{{ fmt_date(ev_start) }} ~ {{ fmt_date(ev_last) }} 23:59까지</dd>
+    <dt>장소</dt><dd>전자정보대학관 공용 공간 (출입 제한 구역 제외)</dd>
+    <dt>대상</dt><dd>컴퓨터공학부 재학생</dd>
+    <dt>한도</dt><dd>1인 하루 최대 {{ daily_limit }}개 (자정에 초기화) · 같은 QR은 한 번만</dd>
+    <dt>동점 규칙</dt><dd>같은 개수라면 그 개수에 먼저 도달한 대원이 상위</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>시상</h2>
+  <table class="table prize">
+    <tr><th>1등</th><td>30,000원</td></tr>
+    <tr><th>2·3등</th><td>각 20,000원</td></tr>
+    <tr><th>4·5·6등</th><td>각 10,000원</td></tr>
+    <tr class="sum"><th>합계</th><td>100,000원</td></tr>
+  </table>
+  <p class="perk">🎮 <b>참가 혜택</b> — 순위와 무관하게 모든 참가자에게 <b>아이센스리그 PC방 1시간 무료 이용권</b> (총 100매)</p>
+</section>
+
+<section class="card">
+  <div class="row-between"><h2>우수 회수 대원 Top 5</h2><a class="more" href="{{ url_for('main.leaderboard') }}">전체 보기 →</a></div>
+  {% if top5 %}
+  <ol class="rank-list">
+    {% for r in top5 %}
+    <li><span class="rank-no">{{ r.rank }}</span><span class="nick">{{ r.nickname }}</span><span class="cnt">{{ r.cnt }}개</span></li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">아직 회수한 대원이 없어요. 첫 번째 우수 회수 대원이 되어 보세요!</p>
+  {% endif %}
+  {% if not me %}<p><a class="btn" href="{{ url_for('main.signup') }}">참가 등록하기</a></p>{% endif %}
+</section>
+
+<section class="card cctv-card">
+  <div class="cctv">
+    {{ art('santa_shush', '', '쉿 하는 산타') }}
+    <span class="rec mono">● REC CAM-03</span>
+  </div>
+  <div>
+    <h2>안전 안내</h2>
+    <ul class="rules">
+      <li>출입 제한 구역에는 들어가지 마세요.</li>
+      <li>QR 코드를 떼거나 훼손하지 마세요.</li>
+      <li><b>QR 위치와 퍼즐 정답은 공유 금지!</b> 쉿 🤫</li>
+    </ul>
+  </div>
+</section>
+{% endblock %}
