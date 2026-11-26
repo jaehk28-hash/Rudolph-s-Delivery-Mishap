@@ -6,6 +6,7 @@
   var INTERVAL = 20000;
   var limit = Number(list.dataset.limit), winners = Number(list.dataset.winners);
   var total = list.dataset.total, me = list.dataset.me;
+  var showTime = list.hasAttribute("data-show-time");
   var timer = null, busy = false;
 
   function span(cls, text) {
@@ -33,6 +34,7 @@
           nick.append(" ", span("tag", "나"));
         }
         li.append(nick, span("cnt", r.count + " / " + total));
+        if (showTime) li.appendChild(span("when", r.time));
       }
       frag.appendChild(li);
     }

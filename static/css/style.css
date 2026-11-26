@@ -112,6 +112,16 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .rank-list .winner .rank-no { background: var(--gold); color: #2a1b00; border-color: var(--gold); }
 .rank-list .empty .nick { color: var(--muted); font-weight: 400; }
 .rank-list li.me { background: rgba(214,40,57,.28); outline: 1px solid var(--red); }
+/* 순위표의 도달 시각: 넓은 화면은 개수 옆, 모바일은 닉네임 아래 */
+.rank-list .when { color: var(--muted); font-family: var(--mono); font-size: .75rem; white-space: nowrap; }
+@media (max-width: 560px) {
+  .rank-list.timed li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; }
+  .rank-list.timed .rank-no { grid-column: 1; grid-row: 1 / span 2; }
+  .rank-list.timed .nick { grid-column: 2; grid-row: 1; }
+  .rank-list.timed .when { grid-column: 2; grid-row: 2; }
+  .rank-list.timed .cnt { grid-column: 3; grid-row: 1 / span 2; }
+  .rank-list.timed .empty .nick { grid-row: 1 / span 2; }
+}
 .cctv-card { display: grid; grid-template-columns: 140px 1fr; gap: 14px; align-items: center; }
 .cctv { position: relative; overflow: hidden; border-radius: 10px; background: #111; filter: grayscale(1) contrast(1.2) brightness(.95); border: 2px solid #555; }
 .cctv .art { display: block; }

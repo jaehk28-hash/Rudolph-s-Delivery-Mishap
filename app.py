@@ -11,6 +11,7 @@ import secrets
 import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import click
 from flask import (Blueprint, Flask, Response, abort, current_app, g, jsonify, redirect,
@@ -37,6 +38,7 @@ EMAIL_RE = re.compile(r"^[a-z0-9._-]{1,64}@khu\.ac\.kr$")
 CODE_RE = re.compile(r"^[0-9]{6}$")
 WEEKDAYS = "월화수목금토일"
 HOME_TOP_N = 3  # 메인 화면 순위 미리보기 인원
+SEOUL = ZoneInfo("Asia/Seoul")
 
 
 # ------------------------------------------------------------------ 기본 헬퍼
@@ -133,6 +135,12 @@ def count_total(db, uid):
                       (uid, cfg("TOTAL_GIFTS"))).fetchone()[0]
 
 
+def reached_label(ms, cnt):
+    """순위 동점 처리에 쓰는 마지막 회수 시각을 한국 시간으로 표시."""
+    word = "완료" if cnt >= cfg("TOTAL_GIFTS") else "달성"
+    return f"{word} {datetime.fromtimestamp(ms / 1000, SEOUL):%m/%d %H:%M:%S}"
+
+
 def ranking(db, include_zero=False):
     """회수 개수가 많은 순, 같으면 그 개수에 먼저 도달한 순(마지막 회수 시각 → claims.id).
     1개 이상 회수해야 순위가 생긴다. 쿼리 한 번으로 계산하며 캐시하지 않는다."""
@@ -150,6 +158,7 @@ def ranking(db, include_zero=False):
     for i, r in enumerate(rows, 1):
         d = dict(r)
         d["rank"] = i if d["cnt"] else None  # 0개인 사람은 항상 뒤에 정렬된다
+        d["time"] = reached_label(d["last_ms"], d["cnt"]) if d["cnt"] else ""
         d["prize"] = prizes[i - 1] if d["cnt"] and i <= len(prizes) else 0
         out.append(d)
     return out
@@ -322,7 +331,7 @@ def api_leaderboard():
     if not rate_ok("leaderboard", client_ip()):
         return jsonify(ok=False), 429
     # 공개해도 되는 항목만 골라 담는다
-    return jsonify(rows=[{"rank": r["rank"], "nickname": r["nickname"], "count": r["cnt"]}
+    return jsonify(rows=[{"rank": r["rank"], "nickname": r["nickname"], "count": r["cnt"], "time": r["time"]}
                          for r in ranking(get_db())[:100]])
 
 

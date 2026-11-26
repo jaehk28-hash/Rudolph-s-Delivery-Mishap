@@ -5,8 +5,8 @@
 <section class="card">
   <p class="mono label">TOP RECOVERY AGENTS</p>
   <h1>우수 회수 대원</h1>
-  <p class="muted small">많이 모은 순이고, 개수가 같으면 그 개수에 먼저 도달한 대원이 위예요. 20초마다 갱신되며 닉네임만 공개돼요.</p>
-  {{ rank_list(rows, 100, me.nickname if me else none) }}
+  <p class="muted small">많이 모은 순이고, 개수가 같으면 그 개수에 먼저 도달한 대원이 위예요. 20초마다 갱신되며 닉네임, 회수 개수, 도달 시각(한국 시간)만 공개돼요.</p>
+  {{ rank_list(rows, 100, me.nickname if me else none, show_time=true) }}
   <p class="small muted">상위 {{ prizes|length }}명 시상 · 많이 모은 순, 같으면 먼저 모은 순<br>1등 30,000원 / 2·3등 각 20,000원 / 4·5·6등 각 10,000원</p>
 </section>
 {% endblock %}
