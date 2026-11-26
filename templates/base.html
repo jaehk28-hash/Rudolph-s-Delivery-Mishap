@@ -29,7 +29,6 @@
       {% else %}
       <a href="{{ url_for('main.login') }}">로그인</a>
       {% endif %}
-      <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="false" aria-label="소리 켜기/끄기">🔕</button>
     </nav>
   </header>
 
@@ -43,7 +42,6 @@
     <p class="made-with">made with return-cloud-platform</p>
   </footer>
 
-  <script src="{{ url_for('static', filename='js/sound.js') }}"></script>
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>

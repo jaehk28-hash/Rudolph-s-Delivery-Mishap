@@ -127,14 +127,8 @@
   function unlocked() {
     show("tree");
     if (hint) hint.hidden = true;
-    window.Sound.play("unlock");
     if (reduce) { setOpen(); return; }
     scene.classList.add("is-unlocking");
     setTimeout(setOpen, 2100);
   }
-
-  // ---------- 5. 회수 버튼: 결과 화면에서 종소리 ----------
-  claimForm.addEventListener("submit", function () {
-    try { sessionStorage.setItem("rudolph_claim_sound", "1"); } catch (e) {}
-  });
 })();

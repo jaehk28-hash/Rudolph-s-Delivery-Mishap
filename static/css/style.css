@@ -48,7 +48,6 @@ button { font: inherit; }
 .nav a { color: var(--text); text-decoration: none; } .nav a:hover { color: var(--gold); }
 .inline { display: inline; margin: 0; }
 .linklike { background: none; border: 0; color: var(--text); padding: 0; cursor: pointer; font-size: inherit; text-decoration: underline; }
-.sound-toggle { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-radius: 999px; width: 36px; height: 36px; cursor: pointer; color: #fff; }
 @media (max-width: 480px) { .brand-title { display: none; } .nav { gap: 10px; font-size: .82rem; } }
 .site-footer { text-align: center; font-size: .78rem; color: var(--muted); padding: 18px 14px max(24px, calc(18px + env(safe-area-inset-bottom))); background: rgba(10,16,32,.7); }
 .site-footer p { margin: 0 0 .25em; }

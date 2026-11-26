@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<section class="status-card card status-{{ variant }}" data-play="{{ 'success' if variant == 'success' else '' }}">
+<section class="status-card card status-{{ variant }}">
   <p class="mono label">
     {% if n %}CASE NO. {{ '%02d' % n }} · {% endif %}
     {% if variant == 'success' %}STATUS: RECOVERED

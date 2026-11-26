@@ -15,27 +15,4 @@
       snow.appendChild(s);
     }
   }
-
-  // 소리 토글 (🔔/🔕)
-  var btn = document.getElementById("sound-toggle");
-  function paint() {
-    if (!btn) return;
-    btn.textContent = window.Sound.enabled ? "🔔" : "🔕";
-    btn.setAttribute("aria-pressed", window.Sound.enabled ? "true" : "false");
-  }
-  if (btn) {
-    btn.addEventListener("click", function () { window.Sound.toggle(); paint(); });
-    paint();
-  }
-
-  // 결과/상태 화면 소리
-  var card = document.querySelector(".status-card[data-play]");
-  if (card) {
-    var kind = card.getAttribute("data-play");
-    if (kind === "success") {
-      var flag = null;
-      try { flag = sessionStorage.getItem("rudolph_claim_sound"); sessionStorage.removeItem("rudolph_claim_sound"); } catch (e) {}
-      if (flag) window.Sound.play("success");
-    }
-  }
 })();
