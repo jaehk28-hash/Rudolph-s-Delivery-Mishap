@@ -18,12 +18,11 @@ UNLOCKED_MESSAGE = "철컥! 자물쇠가 풀렸어요!"
 SUCCESS_TITLE = "🎉 선물 #{n} 회수 완료!"
 SUCCESS_LINES = [
     "루돌프의 배송을 도와주셔서 감사합니다.",
-    "나의 선물 보따리: {mine}개 / {total}개 (오늘 회수 {today}/{limit})",
+    "나의 선물 보따리: {mine}개 / {total}개",
 ]
+COMPLETE_LINES = ["🏁 {total}개 전부 회수! {rank}번째로 완주했어요."]
 ALREADY_TITLE = "📦 내가 이미 회수한 선물이에요."
 ALREADY_LINES = ["추가 점수는 지급되지 않습니다."]
-LIMIT_TITLE = "🛷 오늘은 여기까지!"
-LIMIT_LINES = ["하루 최대 {limit}개까지 회수할 수 있어요.", "이 선물은 내일 다시 도전해 주세요."]
 LATE_TITLE = "🦌 한발 늦었어요!"
 LATE_LINES = ["이 선물은 다른 대원이 이미 회수했습니다.", "다른 선물을 찾아주세요!"]
 BEFORE_TITLE = "⏳ 아직 시작 전이에요"
@@ -40,7 +39,13 @@ FOOTER_LINES = [
 INSTAGRAM = ("@khu_computer", "https://www.instagram.com/khu_computer")
 LINKTREE = ("linktr.ee/khu_computer", "https://linktr.ee/khu_computer")
 
+MAIL_BODY = (
+    "루돌프의 배송 사고 참가 인증 코드입니다.\n\n"
+    "    {code}\n\n"
+    "{minutes}분 안에 입력해 주세요. 요청한 적이 없다면 이 메일은 무시하셔도 됩니다."
+)
+
 CONSENT_TEXT = (
-    "이름과 학번은 시상 대상 확인과 PC방 이용권 지급에만 사용하며, "
+    "이름, 학번, 학교 메일은 본인 인증, 시상 대상 확인과 PC방 이용권 지급에만 사용하며, "
     "행사 종료 후 파기합니다. (순위표에는 닉네임만 공개됩니다.)"
 )

@@ -1,5 +1,6 @@
 """루돌프의 배송 사고 — 종강 선물 회수 작전 (Flask)."""
 import csv
+import hashlib
 import hmac
 import io
 import json
@@ -20,6 +21,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import art as art_mod
 import db as dbm
+import mailer
 import texts
 from config import KST, default_config, parse_when
 from puzzles import PuzzleBook
@@ -29,6 +31,9 @@ bp = Blueprint("main", __name__)
 NICK_RE = re.compile(r"^[가-힣A-Za-z0-9_-]{2,12}$")
 SID_RE = re.compile(r"^\d{8,10}$")
 NEXT_RE = re.compile(r"^/g/\d{1,3}\?k=[A-Za-z0-9_-]{1,64}$")
+# "+" 별칭은 한 사람이 여러 계정을 만들 수 있어 허용하지 않는다
+EMAIL_RE = re.compile(r"^[a-z0-9._-]{1,64}@khu\.ac\.kr$")
+CODE_RE = re.compile(r"^[0-9]{6}$")
 WEEKDAYS = "월화수목금토일"
 
 
@@ -122,31 +127,31 @@ def safe_next(value):
 
 # ------------------------------------------------------------------ 도메인 로직
 def count_total(db, uid):
-    return db.execute("SELECT COUNT(*) FROM claims WHERE user_id=?", (uid,)).fetchone()[0]
-
-
-def count_today(db, uid):
-    s, e = day_bounds_ms(now())
-    return db.execute(
-        "SELECT COUNT(*) FROM claims WHERE user_id=? AND claimed_ms>=? AND claimed_ms<?", (uid, s, e)
-    ).fetchone()[0]
+    return db.execute("SELECT COUNT(*) FROM claims WHERE user_id=? AND gift_id<=?",
+                      (uid, cfg("TOTAL_GIFTS"))).fetchone()[0]
 
 
 def ranking(db, include_zero=False):
+    """전부 회수(완주)한 순서가 순위. 완주 전에는 순위·상금이 없다.
+    회수는 BEGIN IMMEDIATE 로 직렬화되므로 마지막 회수의 claims.id 순서에는 동점이 없다."""
     join = "LEFT JOIN" if include_zero else "JOIN"
+    total, prizes = cfg("TOTAL_GIFTS"), cfg("PRIZES")
     rows = db.execute(
-        f"""SELECT u.id, u.nickname, u.real_name, u.student_id, u.pc_voucher,
-                   COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms
-            FROM users u {join} claims c ON c.user_id = u.id
+        f"""SELECT u.id, u.nickname, u.real_name, u.student_id, u.email, u.pc_voucher,
+                   COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms, MAX(c.id) AS last_id
+            FROM users u {join} claims c ON c.user_id = u.id AND c.gift_id <= :total
             GROUP BY u.id
-            ORDER BY cnt DESC, (last_ms IS NULL), last_ms ASC, u.id ASC"""
+            ORDER BY (COUNT(c.id) >= :total) DESC,
+                     CASE WHEN COUNT(c.id) >= :total THEN MAX(c.id) END ASC,
+                     cnt DESC, last_id ASC, u.id ASC""",
+        {"total": total},
     ).fetchall()
     out = []
     for i, r in enumerate(rows, 1):
         d = dict(r)
-        d["rank"] = i if d["cnt"] else None
-        prizes = cfg("PRIZES")
-        d["prize"] = prizes[i - 1] if d["cnt"] and i <= len(prizes) else 0
+        d["done"] = d["cnt"] >= total
+        d["rank"] = i if d["done"] else None  # 완주자가 항상 앞에 정렬된다
+        d["prize"] = prizes[i - 1] if d["done"] and i <= len(prizes) else 0
         out.append(d)
     return out
 
@@ -160,8 +165,6 @@ def gift_state(db, user, n):
         return "already"
     if cfg("EXCLUSIVE_CLAIM") and db.execute("SELECT 1 FROM claims WHERE gift_id=?", (n,)).fetchone():
         return "late"
-    if count_today(db, uid) >= cfg("DAILY_LIMIT"):
-        return "limit"
     return "open"
 
 
@@ -213,8 +216,6 @@ def claim_tx(db, user, n):
         return "late"
     if not unlock_valid(db, uid, n):
         return "nounlock"
-    if count_today(db, uid) >= cfg("DAILY_LIMIT"):
-        return "limit"
     db.execute("INSERT INTO claims(user_id, gift_id, claimed_ms) VALUES (?, ?, ?)", (uid, n, now_ms()))
     db.execute("DELETE FROM unlocks WHERE user_id=? AND gift_id=?", (uid, n))
     return "ok"
@@ -252,7 +253,6 @@ def _ctx():
         "me": current_user(),
         "texts": texts,
         "csrf_token": csrf_token,
-        "daily_limit": cfg("DAILY_LIMIT"),
         "total_gifts": cfg("TOTAL_GIFTS"),
         "ev_state": event_state(),
         "fmt_date": fmt_date,
@@ -309,7 +309,7 @@ def index():
         status = f"진행 {(today - start.date()).days + 1}일차 / {total_days}일"
     else:
         status = "종료"
-    top5 = ranking(db)[:5]
+    top5 = [r for r in ranking(db) if r["done"]][:5]
     return render_template("index.html", status=status, top5=top5)
 
 
@@ -330,8 +330,112 @@ def bundle():
     rank = next((r["rank"] for r in ranking(db) if r["id"] == me["id"]), None)
     return render_template(
         "bundle.html", slots=current_app.config["TREE_SLOTS"], claimed=claimed,
-        mine=len(claimed), today=count_today(db, me["id"]), rank=rank,
+        mine=count_total(db, me["id"]), rank=rank,
     )
+
+
+# ------------------------------------------------------------------ 메일 인증
+def code_hash(email, code):
+    return hmac.new(cfg("SECRET_KEY").encode(), f"{email}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def verified_email():
+    """이 브라우저에서 인증을 마친 메일. 유효 시간이 지났으면 None."""
+    v = session.get("verified")
+    if v and now_ms() - v[1] <= cfg("VERIFIED_VALID_SEC") * 1000:
+        return v[0]
+    return None
+
+
+def email_taken(db, email):
+    return db.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone() is not None
+
+
+def send_code(db, email):
+    """새 코드를 저장하고 발송한다. 실패하면 사용자에게 보여줄 문구, 성공하면 None."""
+    t = now_ms()
+    row = db.execute("SELECT sent_ms FROM email_codes WHERE email=?", (email,)).fetchone()
+    if row and t - row["sent_ms"] < cfg("CODE_RESEND_SEC") * 1000:
+        return f"코드를 방금 보냈어요. {cfg('CODE_RESEND_SEC')}초 뒤에 다시 받을 수 있어요."
+    if not (rate_ok("mail_ip", client_ip()) and rate_ok("mail_addr", email)):
+        return "시도 횟수가 너무 많아요. 잠시 후 다시 해 주세요."
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    db.execute(
+        "INSERT OR REPLACE INTO email_codes(email, code_hash, sent_ms, expires_ms, tries) VALUES (?,?,?,?,0)",
+        (email, code_hash(email, code), t, t + cfg("CODE_VALID_SEC") * 1000),
+    )
+    subject = f"[{texts.EVENT_TITLE}] 인증 코드 {code}"
+    body = texts.MAIL_BODY.format(code=code, minutes=cfg("CODE_VALID_SEC") // 60)
+    try:
+        if cfg("MAIL_SEND"):
+            cfg("MAIL_SEND")(email, subject, body)
+        elif cfg("SMTP_HOST"):
+            mailer.send_mail(current_app.config, email, subject, body)
+        elif current_app.debug:  # 개발 모드 + SMTP 미설정: 터미널에 출력
+            current_app.logger.warning("[개발용] %s 인증 코드: %s", email, code)
+        else:
+            raise RuntimeError("SMTP_HOST 가 설정되지 않았습니다")
+    except Exception:
+        current_app.logger.exception("인증 메일 발송 실패")
+        db.execute("DELETE FROM email_codes WHERE email=?", (email,))
+        return "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요."
+    return None
+
+
+def verify_page(nxt, error=None, email=""):
+    return render_template("verify_email.html", nxt=nxt, error=error, email=email,
+                           pending=session.get("pending_email"), code_minutes=cfg("CODE_VALID_SEC") // 60)
+
+
+@bp.route("/signup/email", methods=["GET", "POST"])
+def verify_email():
+    nxt = safe_next(request.values.get("next"))
+    if request.method == "GET":
+        if request.args.get("change"):
+            session.pop("pending_email", None)
+            session.pop("verified", None)
+        elif verified_email():
+            return redirect(url_for("main.signup", next=nxt))
+        return verify_page(nxt)
+    email = request.form.get("email", "").strip().lower()
+    if not EMAIL_RE.match(email):
+        session.pop("pending_email", None)
+        return verify_page(nxt, "@khu.ac.kr 메일 주소를 정확히 입력해 주세요.", email)
+    db = get_db()
+    if email_taken(db, email):
+        session.pop("pending_email", None)
+        return verify_page(nxt, "이미 가입된 메일이에요. 로그인해 주세요.", email)
+    error = send_code(db, email)
+    # 이미 받은 코드가 살아 있으면 (재전송 대기 중이어도) 입력 화면을 보여준다
+    if db.execute("SELECT 1 FROM email_codes WHERE email=?", (email,)).fetchone():
+        session["pending_email"] = email
+    else:
+        session.pop("pending_email", None)
+    if error:
+        return verify_page(nxt, error, email)
+    return redirect(url_for("main.verify_email", next=nxt), code=303)
+
+
+@bp.post("/signup/email/code")
+def verify_code():
+    nxt = safe_next(request.form.get("next"))
+    email = session.get("pending_email")
+    if not email:
+        return redirect(url_for("main.verify_email", next=nxt))
+    code = request.form.get("code", "").strip()
+    db = get_db()
+    # 시도 횟수를 먼저 차감해 동시 요청으로 한도를 넘지 못하게 한다
+    cur = db.execute("UPDATE email_codes SET tries=tries+1 WHERE email=? AND tries<? AND expires_ms>=?",
+                     (email, cfg("CODE_MAX_TRIES"), now_ms()))
+    if cur.rowcount != 1:
+        return verify_page(nxt, "코드가 만료됐거나 너무 많이 틀렸어요. 코드를 다시 받아 주세요.")
+    row = db.execute("SELECT code_hash FROM email_codes WHERE email=?", (email,)).fetchone()
+    if not (row and CODE_RE.match(code) and safe_equal(code_hash(email, code), row["code_hash"])):
+        return verify_page(nxt, "인증 코드가 맞지 않아요.")
+    db.execute("DELETE FROM email_codes WHERE email=?", (email,))
+    session.pop("pending_email", None)
+    session["verified"] = [email, now_ms()]
+    return redirect(url_for("main.signup", next=nxt), code=303)
 
 
 # ------------------------------------------------------------------ 가입/로그인
@@ -346,6 +450,9 @@ def _login(user):
 def signup():
     nxt = safe_next(request.values.get("next"))
     form, error = {}, None
+    email = verified_email()
+    if not email:
+        return redirect(url_for("main.verify_email", next=nxt))
     if request.method == "POST":
         form = {k: request.form.get(k, "").strip() for k in ("nickname", "real_name", "student_id")}
         pw = request.form.get("password", "")
@@ -366,9 +473,9 @@ def signup():
             db = get_db()
             try:
                 cur = db.execute(
-                    "INSERT INTO users(nickname, nickname_lower, real_name, student_id, pw_hash, created_ms) "
-                    "VALUES (?,?,?,?,?,?)",
-                    (form["nickname"], form["nickname"].lower(), form["real_name"], form["student_id"],
+                    "INSERT INTO users(nickname, nickname_lower, real_name, student_id, email, pw_hash, created_ms) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (form["nickname"], form["nickname"].lower(), form["real_name"], form["student_id"], email,
                      generate_password_hash(pw, method=cfg("HASH_METHOD")), now_ms()),
                 )
             except Exception as ex:  # sqlite3.IntegrityError
@@ -377,12 +484,14 @@ def signup():
                     error = "이미 사용 중인 닉네임이에요."
                 elif "student_id" in msg:
                     error = "이미 가입된 학번이에요."
+                elif "users.email" in msg:
+                    error = "이미 가입된 메일이에요."
                 else:
                     raise
             else:
                 _login({"id": cur.lastrowid})
                 return redirect(nxt or url_for("main.index"))
-    return render_template("signup.html", form=form, error=error, nxt=nxt)
+    return render_template("signup.html", form=form, error=error, nxt=nxt, email=email)
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -411,19 +520,20 @@ def logout():
 
 
 # ------------------------------------------------------------------ 선물(QR) 흐름
-def status_view(variant, n, mine=None, today=None):
+def status_view(variant, n, mine=None, rank=None):
     """상태/결과 화면 구성. 문구는 texts.py 에서 가져온다."""
-    fmt = dict(n=f"{n:02d}", limit=cfg("DAILY_LIMIT"), total=cfg("TOTAL_GIFTS"), mine=mine, today=today,
+    fmt = dict(n=f"{n:02d}", total=cfg("TOTAL_GIFTS"), mine=mine, rank=rank,
                start=fmt_date(cfg("EVENT_START_DT")))
     table = {
         "success": (texts.SUCCESS_TITLE, texts.SUCCESS_LINES, "rudolph_happy"),
         "already": (texts.ALREADY_TITLE, texts.ALREADY_LINES, "rudolph_happy"),
-        "limit": (texts.LIMIT_TITLE, texts.LIMIT_LINES, "santa_tired"),
         "late": (texts.LATE_TITLE, texts.LATE_LINES, "rudolph_grumpy"),
         "before": (texts.BEFORE_TITLE, texts.BEFORE_LINES, "rudolph_run"),
         "after": (texts.AFTER_TITLE, texts.AFTER_LINES, "rudolph_grumpy"),
     }
     title, lines, art_name = table[variant]
+    if variant == "success" and rank:
+        lines = lines + texts.COMPLETE_LINES
     return render_template(
         "status.html", variant=variant, n=n, art_name=art_name,
         title=title.format(**fmt), lines=[ln.format(**fmt) for ln in lines],
@@ -515,7 +625,8 @@ def done(n):
     db = get_db()
     if not db.execute("SELECT 1 FROM claims WHERE user_id=? AND gift_id=?", (user["id"], n)).fetchone():
         return redirect(gift_next_url(n, row["token"]))
-    return status_view("success", n, mine=count_total(db, user["id"]), today=count_today(db, user["id"]))
+    rank = next((r["rank"] for r in ranking(db) if r["id"] == user["id"]), None)
+    return status_view("success", n, mine=count_total(db, user["id"]), rank=rank)
 
 
 # ------------------------------------------------------------------ 관리자
@@ -555,7 +666,8 @@ def admin():
     gifts, pz = [], {}
     for r in db.execute(
         """SELECT g.id, g.location, g.last_checked_ms, COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms
-           FROM gifts g LEFT JOIN claims c ON c.gift_id = g.id GROUP BY g.id ORDER BY g.id"""):
+           FROM gifts g LEFT JOIN claims c ON c.gift_id = g.id WHERE g.id <= ?
+           GROUP BY g.id ORDER BY g.id""", (cfg("TOTAL_GIFTS"),)):
         pid = book.puzzle_id_for(r["id"])
         gifts.append(dict(r, puzzle=pid))
         a = att.get(r["id"])
@@ -616,11 +728,11 @@ def admin_export():
         abort(403)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["순위", "닉네임", "이름", "학번", "회수 개수", "마지막 회수 시각", "상금", "PC방 이용권 지급"])
+    w.writerow(["순위", "닉네임", "이름", "학번", "메일", "회수 개수", "마지막 회수 시각", "상금", "PC방 이용권 지급"])
     for r in ranking(get_db(), include_zero=True):
         last = datetime.fromtimestamp(r["last_ms"] / 1000, KST).strftime("%Y-%m-%d %H:%M:%S") if r["last_ms"] else ""
         w.writerow([r["rank"] or "", _csv_safe(r["nickname"]), _csv_safe(r["real_name"]), _csv_safe(r["student_id"]),
-                    r["cnt"], last, r["prize"] or "", "O" if r["pc_voucher"] else ""])
+                    _csv_safe(r["email"]),                    r["cnt"], last, r["prize"] or "", "O" if r["pc_voucher"] else ""])
     body = "﻿" + buf.getvalue()  # 엑셀용 BOM
     return Response(body, mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=rudolph_participants.csv"})
@@ -714,13 +826,22 @@ def register_cli(app):
         conn.close()
         click.echo(f"DB 준비 완료: {app.config['DB_PATH']} (선물 {app.config['TOTAL_GIFTS']}개)")
 
+    @app.cli.command("test-mail")
+    @click.argument("to")
+    def test_mail_cmd(to):
+        """SMTP 설정 확인용 테스트 메일 발송."""
+        if not app.config["SMTP_HOST"]:
+            raise click.ClickException("SMTP_HOST 환경변수가 비어 있습니다.")
+        mailer.send_mail(app.config, to, f"[{texts.EVENT_TITLE}] 테스트 메일", "메일 발송 설정이 정상입니다.")
+        click.echo(f"발송 완료: {to}")
+
     @app.cli.command("make-qr")
     @click.option("--out", default="qr_out", show_default=True, help="출력 폴더")
     def make_qr_cmd(out):
-        """QR SVG 30개 + A4 인쇄용 sheet.html (한 페이지 6개, 오류정정 Q)."""
+        """선물별 QR SVG + A4 인쇄용 sheet.html (한 페이지 6개, 오류정정 Q)."""
         import segno
         conn = dbm.connect(app.config["DB_PATH"])
-        rows = conn.execute("SELECT id, token FROM gifts ORDER BY id").fetchall()
+        rows = conn.execute("SELECT id, token FROM gifts WHERE id<=? ORDER BY id", (app.config["TOTAL_GIFTS"],)).fetchall()
         conn.close()
         if not rows:
             raise click.ClickException("선물이 없습니다. 먼저 flask --app app init-db 를 실행하세요.")
@@ -753,7 +874,7 @@ def register_cli(app):
         if not yes:
             click.confirm("모든 참가자·회수 기록을 삭제합니다. 계속할까요?", abort=True)
         conn = dbm.connect(app.config["DB_PATH"])
-        for t in ("claims", "unlocks", "attempts", "rate_events", "users"):
+        for t in ("claims", "unlocks", "attempts", "rate_events", "email_codes", "users"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("UPDATE gifts SET last_checked_ms=NULL")
         conn.close()
@@ -762,13 +883,15 @@ def register_cli(app):
     @app.cli.command("purge-personal")
     @click.option("--yes", is_flag=True, help="확인 없이 실행")
     def purge_cmd(yes):
-        """행사 종료 후 이름·학번 삭제 (닉네임·기록은 유지)."""
+        """행사 종료 후 이름·학번·메일 삭제 (닉네임·기록은 유지)."""
         if not yes:
-            click.confirm("모든 참가자의 이름·학번을 영구 삭제합니다. 시상 확인이 끝났나요?", abort=True)
+            click.confirm("모든 참가자의 이름·학번·메일을 영구 삭제합니다. 시상 확인이 끝났나요?", abort=True)
         conn = dbm.connect(app.config["DB_PATH"])
-        conn.execute("UPDATE users SET real_name='', student_id=NULL")
+        conn.execute("UPDATE users SET real_name='', student_id=NULL, email=NULL")
+        conn.execute("DELETE FROM email_codes")
+        conn.execute("DELETE FROM rate_events")  # 키에 메일 주소가 들어 있음
         conn.close()
-        click.echo("이름·학번 삭제 완료")
+        click.echo("이름·학번·메일 삭제 완료")
 
 
 def make_app():

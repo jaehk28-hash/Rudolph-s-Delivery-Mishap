@@ -1,6 +1,6 @@
 from urllib.parse import parse_qs, urlsplit
 
-from helpers import login, post, register
+from helpers import last_code, login, post, register, request_code, verify
 
 
 def test_signup_and_login(client):
@@ -29,6 +29,7 @@ def test_signup_validation(client):
         r = register(client, b.get("nick", f"nick{i}"), b.get("sid", f"2021{i:06d}"), pw=b.get("pw", "secret1"))
         assert r.status_code == 200, b
     # 동의 없이 가입 불가
+    verify(client)
     r = post(client, "/signup", {"nickname": "noconsent", "real_name": "a", "student_id": "20209999", "password": "secret1"})
     assert r.status_code == 200 and "동의" in r.get_data(as_text=True)
 
@@ -36,7 +37,7 @@ def test_signup_validation(client):
 def test_invalid_token_is_404(client, user, tokens):
     assert client.get("/g/1").status_code == 404
     assert client.get("/g/1?k=wrong").status_code == 404
-    assert client.get(f"/g/31?k={tokens[1]}").status_code == 404
+    assert client.get(f"/g/9?k={tokens[1]}").status_code == 404
     assert client.get(f"/g/0?k={tokens[1]}").status_code == 404
     assert client.get(f"/g/2?k={tokens[1]}").status_code == 404  # 다른 QR 토큰
     assert client.get(f"/g/1?k={tokens[1]}").status_code == 200
@@ -48,8 +49,13 @@ def test_scan_signup_return_flow(client, tokens):
     assert r.status_code == 302
     loc = urlsplit(r.headers["Location"])
     assert loc.path == "/signup" and parse_qs(loc.query)["next"] == [url]
+    r = client.get(r.headers["Location"])  # 미인증이면 메일 인증부터
+    assert urlsplit(r.headers["Location"]).path == "/signup/email"
     page = client.get(r.headers["Location"]).get_data(as_text=True)
     assert f'value="{url}"' in page  # next 가 폼에 유지됨
+    r = verify(client, nxt=url)
+    assert parse_qs(urlsplit(r.headers["Location"]).query)["next"] == [url]
+    assert f'value="{url}"' in client.get(r.headers["Location"]).get_data(as_text=True)
     r = register(client, nxt=url)
     assert r.status_code == 302 and r.headers["Location"] == url
     page = client.get(url).get_data(as_text=True)
@@ -99,7 +105,8 @@ def test_csrf_required(client, app):
 
 def test_login_rate_limit(tmp_path, clock):
     from conftest import make_app
-    app = make_app(tmp_path, clock, RATE_LIMITS={"signup": (100, 60), "login": (3, 600), "admin": (3, 600), "solve": (100, 60)})
+    app = make_app(tmp_path, clock, RATE_LIMITS={"signup": (100, 60), "login": (3, 600), "admin": (3, 600), "solve": (100, 60),
+                                                "mail_ip": (100, 60), "mail_addr": (100, 60)})
     c = app.test_client()
     for _ in range(3):
         assert "맞지 않아요" in login(c, "nobody").get_data(as_text=True)

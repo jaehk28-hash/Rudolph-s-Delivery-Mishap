@@ -14,7 +14,7 @@ def test_claim_success_flow(user, tokens, app):
     assert r.status_code == 303 and r.headers["Location"].startswith("/g/1/done?k=")
     page = user.get(r.headers["Location"]).get_data(as_text=True)
     assert "선물 #01 회수 완료!" in page and "루돌프의 배송을 도와주셔서 감사합니다." in page
-    assert "나의 선물 보따리: 1개 / 30개 (오늘 회수 1/5)" in page
+    assert "나의 선물 보따리: 1개 / 8개" in page
     assert count_claims(app) == 1
 
 
@@ -55,31 +55,12 @@ def test_duplicate_claim_shows_already_screen(user, tokens, app):
     assert count_claims(app) == 1
 
 
-def test_daily_limit_and_midnight_reset(user, tokens, app, clock):
-    for n in range(1, 6):
-        solve_and_claim(user, n, tokens[n])
-    assert count_claims(app) == 5
-    page = user.get(gift_url(tokens, 6)).get_data(as_text=True)
-    assert "오늘은 여기까지!" in page and "하루 최대 5개까지 회수할 수 있어요." in page
-    assert "이 선물은 내일 다시 도전해 주세요." in page
-    assert 'data-stage="puzzle"' not in page and "사건 서류" not in page  # 퍼즐 없음
-    assert solve(user, 6, tokens[6]).status_code == 409
-    assert claim(user, 6, tokens[6]).status_code in (303, 403) and count_claims(app) == 5
-    # 한도 때문에 못 푼 QR 은 미회수로 남아 다음 날 회수 가능 (KST 자정)
-    clock.set(2026, 12, 1, 23, 59, 59)
-    assert "오늘은 여기까지" in user.get(gift_url(tokens, 6)).get_data(as_text=True)
-    clock.set(2026, 12, 2, 0, 0, 1)
-    assert 'data-stage="puzzle"' in user.get(gift_url(tokens, 6)).get_data(as_text=True)
-    solve_and_claim(user, 6, tokens[6])
-    assert count_claims(app) == 6
-
-
-def test_daily_limit_cannot_be_bypassed_with_prior_unlock(user, tokens, app):
-    for n in range(1, 7):  # 6개 모두 풀어 둠 (회수 전)
-        assert solve(user, n, tokens[n]).get_json()["ok"]
-    for n in range(1, 7):
-        claim(user, n, tokens[n])
-    assert count_claims(app) == 5
+def test_no_daily_limit_and_completion_message(user, tokens, app):
+    for n in range(1, 9):
+        r = solve_and_claim(user, n, tokens[n])
+    assert count_claims(app) == 8
+    page = user.get(r.headers["Location"]).get_data(as_text=True)
+    assert "8개 / 8개" in page and "1번째로 완주" in page
 
 
 def test_event_window(user, tokens, app, clock):
@@ -103,20 +84,24 @@ def test_event_window(user, tokens, app, clock):
     assert solve(user, 3, tokens[3]).status_code == 409
 
 
-def test_ranking_order_and_tiebreak(app, tokens, clock, make_user):
+def test_ranking_is_first_to_complete(app, tokens, make_user):
     a, b, c = make_user("Aaa"), make_user("Bbb"), make_user("Ccc")
-    solve_and_claim(b, 1, tokens[1]); clock.advance(minutes=1)
-    solve_and_claim(a, 1, tokens[1]); clock.advance(minutes=1)
-    solve_and_claim(a, 2, tokens[2]); clock.advance(minutes=1)   # a: 2개 (먼저 도달)
-    solve_and_claim(b, 2, tokens[2]); clock.advance(minutes=1)   # b: 2개 (나중 도달)
-    solve_and_claim(c, 3, tokens[3]); clock.advance(minutes=1)
-    solve_and_claim(c, 4, tokens[4]); clock.advance(minutes=1)
-    solve_and_claim(c, 5, tokens[5])                              # c: 3개
+    for n in range(1, 8):  # a 가 먼저 7개
+        solve_and_claim(a, n, tokens[n])
+    for n in range(1, 9):  # b 가 먼저 완주 (같은 시각이어도 순서가 갈림)
+        solve_and_claim(b, n, tokens[n])
+    page = c.get("/leaderboard").get_data(as_text=True)
+    assert page.count("30,000원") == 1 + 1 and page.count('class=" winner"') == 1  # 미완주자는 상금 없음 (+1 은 하단 안내)
+    solve_and_claim(a, 8, tokens[8])
     page = a.get("/leaderboard").get_data(as_text=True)
-    order = [page.index(x) for x in ("Ccc", "Aaa", "Bbb")]
-    assert order == sorted(order)
-    assert "30,000원" in page and "20,000원" in page
-    assert 'class="me' in page  # 내 행 강조
+    assert page.index("Bbb") < page.index("Aaa") and "Ccc" not in page
+    assert page.count('winner"') == 2 and 'class="me' in page
+
+
+def test_incomplete_user_has_no_rank(user, tokens):
+    solve_and_claim(user, 1, tokens[1])
+    assert "아직 완주한 대원이 없어요" in user.get("/").get_data(as_text=True)
+    assert '<b>-</b><span>완주 순위</span>' in user.get("/bundle").get_data(as_text=True)
 
 
 def test_leaderboard_hides_personal_info(make_user, tokens, client):
@@ -132,8 +117,8 @@ def test_leaderboard_hides_personal_info(make_user, tokens, client):
 def test_bundle_page(user, tokens):
     solve_and_claim(user, 1, tokens[1])
     page = user.get("/bundle").get_data(as_text=True)
-    assert page.count('class="slot got"') == 1 and page.count('class="slot lock"') == 29
-    assert "오늘 회수" in page and "내 순위" in page
+    assert page.count('class="slot got"') == 1 and page.count('class="slot lock"') == 7
+    assert page.count("art-computer") == 1 and "남은 선물" in page
 
 
 def test_exclusive_claim_mode(tmp_path, clock):
@@ -171,26 +156,6 @@ def _threaded(fn, args_list):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert not errors, errors
-
-
-def test_concurrent_claims_respect_limit(app, tokens, make_user):
-    u = make_user("racer")
-    for n in range(1, 9):
-        assert solve(u, n, tokens[n]).get_json()["ok"]
-    clients = []
-    from helpers import csrf
-    for _ in range(8):
-        c = app.test_client()
-        login(c, "racer")
-        clients.append((c, csrf(c)))
-    barrier = threading.Barrier(8)
-
-    def go(i):
-        c, t = clients[i]
-        barrier.wait()
-        c.post(f"/g/{i + 1}/claim?k={tokens[i + 1]}", data={"csrf_token": t})
-    _threaded(go, [(i,) for i in range(8)])
-    assert count_claims(app, "racer") == 5
 
 
 def test_concurrent_duplicate_claims(app, tokens, make_user):

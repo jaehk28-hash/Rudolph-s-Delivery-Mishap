@@ -234,6 +234,17 @@ def gift_open():
     return _svg("0 0 160 150", body)
 
 
+def computer():
+    return _svg(
+        "0 0 120 110",
+        f'<rect x="8" y="6" width="104" height="74" rx="8" fill="#d9dee8" stroke="{OUT}" stroke-width="5"/>'
+        '<rect x="18" y="16" width="84" height="54" rx="3" fill="#12305a"/>'
+        '<path d="M30 30 L42 40 L30 50 M50 52 H72" fill="none" stroke="#7dffb0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<path d="M48 80 H72 L78 96 H42Z" fill="#aab3c5" stroke="{OUT}" stroke-width="4" stroke-linejoin="round"/>'
+        f'<rect x="30" y="95" width="60" height="9" rx="4" fill="{GOLD}" stroke="{OUT}" stroke-width="4"/>',
+    )
+
+
 def icon_lock():
     body = (
         '<path class="shackle" d="M16 34 V22 a14 14 0 0 1 28 0 V34" fill="none" stroke="#aab3c5" stroke-width="7" stroke-linecap="round"/>'
@@ -324,6 +335,7 @@ PLACEHOLDERS = {
     "tree": tree,
     "parcel_locked": parcel_locked,
     "gift_open": gift_open,
+    "computer": computer,
     "icon_lock": icon_lock,
     "icon_key": icon_key,
     "bg_village": bg_village,

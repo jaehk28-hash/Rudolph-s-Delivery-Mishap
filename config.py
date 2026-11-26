@@ -33,14 +33,24 @@ def default_config():
         "DB_PATH": os.environ.get("DB_PATH", os.path.join(base, "data", "rudolph.db")),
         "EVENT_START": os.environ.get("EVENT_START", "2026-11-30"),
         "EVENT_END": os.environ.get("EVENT_END", "2026-12-11"),
-        "DAILY_LIMIT": int(os.environ.get("DAILY_LIMIT", "5")),
-        "TOTAL_GIFTS": int(os.environ.get("TOTAL_GIFTS", "30")),
+        "TOTAL_GIFTS": int(os.environ.get("TOTAL_GIFTS", "8")),
         "ADMIN_PASSWORD": os.environ.get("ADMIN_PASSWORD", ""),
         "BASE_URL": os.environ.get("BASE_URL", "http://localhost:8000"),
         "EXCLUSIVE_CLAIM": env_bool("EXCLUSIVE_CLAIM", False),
         "TRUST_PROXY": env_bool("TRUST_PROXY", False),
         "PORT": int(os.environ.get("PORT", "8000")),
+        # 인증 메일 (SMTP)
+        "SMTP_HOST": os.environ.get("SMTP_HOST", ""),
+        "SMTP_PORT": int(os.environ.get("SMTP_PORT", "587")),
+        "SMTP_USER": os.environ.get("SMTP_USER", ""),
+        "SMTP_PASSWORD": os.environ.get("SMTP_PASSWORD", ""),
+        "MAIL_FROM": os.environ.get("MAIL_FROM", ""),
         # 내부 설정
+        "MAIL_SEND": None,  # 테스트에서 발송을 가로챔 (to, subject, body)
+        "CODE_VALID_SEC": 10 * 60,
+        "CODE_RESEND_SEC": 60,
+        "CODE_MAX_TRIES": 5,
+        "VERIFIED_VALID_SEC": 30 * 60,
         "NOW_FN": None,  # 테스트에서 시간을 주입 (인자 없는 callable -> aware datetime)
         "HASH_METHOD": "pbkdf2:sha256:260000",
         "PUZZLE_PATH": os.path.join(base, "puzzle_data", "puzzles.json"),
@@ -55,5 +65,7 @@ def default_config():
             "login": (20, 600),
             "admin": (10, 600),
             "solve": (60, 600),
+            "mail_ip": (60, 600),  # 캠퍼스 와이파이는 IP 를 공유하므로 넉넉하게
+            "mail_addr": (5, 3600),
         },
     }

@@ -6,8 +6,8 @@
   <h1>나의 선물 보따리</h1>
   <div class="stats">
     <div><b>{{ mine }}</b> / {{ total_gifts }}<span>회수</span></div>
-    <div><b>{{ today }}</b> / {{ daily_limit }}<span>오늘 회수</span></div>
-    <div><b>{{ rank if rank else '-' }}</b><span>내 순위</span></div>
+    <div><b>{{ total_gifts - mine }}</b><span>남은 선물</span></div>
+    <div><b>{{ rank if rank else '-' }}</b><span>완주 순위</span></div>
   </div>
   <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_gifts }}" aria-valuenow="{{ mine }}"><i style="width: {{ (mine * 100 / total_gifts)|round(1) }}%"></i></div>
 </section>
@@ -17,7 +17,7 @@
   {% set got = s.n in claimed %}
   <div class="slot {{ 'got' if got else 'lock' }}" style="left: {{ s.x }}%; top: {{ s.y }}%;" title="선물 #{{ '%02d' % s.n }}{{ ' 회수 완료' if got else '' }}">
     {% if got %}
-      {{ art('gift_open') }}<span class="mini-stamp">회수 완료</span>
+      {{ art('computer', '', '컴퓨터') }}
     {% else %}
       {{ art('parcel_locked') }}<span class="mini-lock">{{ art('icon_lock') }}</span>
     {% endif %}

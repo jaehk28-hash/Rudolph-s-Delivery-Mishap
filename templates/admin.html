@@ -17,7 +17,7 @@
 </section>
 
 <section class="card">
-  <h2>QR 30개</h2>
+  <h2>QR {{ total_gifts }}개</h2>
   <div class="scroll-x">
   <table class="table small">
     <thead><tr><th>#</th><th>설치 위치</th><th>점검</th><th>회수</th><th>마지막 회수</th><th>퍼즐</th></tr></thead>
@@ -65,11 +65,11 @@
   <div class="row-between"><h2>참가자</h2><a class="btn small-btn" href="{{ url_for('main.admin_export') }}">CSV 내보내기</a></div>
   <div class="scroll-x">
   <table class="table small">
-    <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>개수</th><th>PC방 이용권</th></tr></thead>
+    <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>메일</th><th>개수</th><th>PC방 이용권</th></tr></thead>
     <tbody>
     {% for r in people %}
     <tr>
-      <td>{{ r.rank or '-' }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td>{{ r.cnt }}</td>
+      <td>{{ r.rank or '-' }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td>{{ r.email or '' }}</td><td>{{ r.cnt }}</td>
       <td>
         <form method="post" action="{{ url_for('main.admin_voucher', uid=r.id) }}" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

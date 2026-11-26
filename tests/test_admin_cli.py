@@ -54,7 +54,7 @@ def test_admin_csv_has_bom_and_escapes_formulas(app, tokens):
     r = a.get("/admin/export.csv")
     assert r.status_code == 200 and r.data.startswith(b"\xef\xbb\xbf")
     text = r.data.decode("utf-8-sig")
-    assert "csvuser" in text and "'=SUM(1)" in text and "2020100001" in text
+    assert "csvuser" in text and "@khu.ac.kr" in text and "'=SUM(1)" in text and "2020100001" in text
 
 
 def test_puzzle_wrong_rate_in_admin(app, tokens, user):
@@ -74,9 +74,9 @@ def test_cli_init_make_qr_reset_purge(app, tokens, tmp_path):
     out = tmp_path / "qr"
     r = runner.invoke(args=["make-qr", "--out", str(out)])
     assert r.exit_code == 0, r.output
-    assert len([f for f in os.listdir(out) if f.endswith(".svg")]) == 30
+    assert len([f for f in os.listdir(out) if f.endswith(".svg")]) == 8
     sheet = (out / "sheet.html").read_text(encoding="utf-8")
-    assert sheet.count('class="page"') == 5 and sheet.count('class="card"') == 30 and "선물 #30" in sheet
+    assert sheet.count('class="page"') == 2 and sheet.count('class="card"') == 8 and "선물 #08" in sheet
 
     c = app.test_client()
     register(c, "tmpuser", "2020100001")
@@ -84,8 +84,8 @@ def test_cli_init_make_qr_reset_purge(app, tokens, tmp_path):
     dbm.connect(app.config["DB_PATH"]).execute("UPDATE gifts SET location='3층' WHERE id=1")
     r = runner.invoke(args=["purge-personal", "--yes"])
     assert r.exit_code == 0
-    row = conn.execute("SELECT real_name, student_id, nickname FROM users").fetchone()
-    assert row["real_name"] == "" and row["student_id"] is None and row["nickname"] == "tmpuser"
+    row = conn.execute("SELECT real_name, student_id, email, nickname FROM users").fetchone()
+    assert row["real_name"] == "" and row["student_id"] is None and row["email"] is None and row["nickname"] == "tmpuser"
     r = runner.invoke(args=["reset-data", "--yes"])
     assert r.exit_code == 0
     assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
@@ -99,6 +99,6 @@ def test_security_headers_and_pages(client):
     r = client.get("/")
     assert "script-src 'self'" in r.headers["Content-Security-Policy"] and r.headers["X-Content-Type-Options"] == "nosniff"
     body = r.get_data(as_text=True)
-    assert "[긴급]" in body and "전정대 일대 선물 30개 분실" in body and "루돌프의 배송 완료를 도와주세요!" in body
+    assert "[긴급]" in body and "전정대 일대 선물 8개 분실" in body and "루돌프의 배송 완료를 도와주세요!" in body
     assert "100,000원" in body and "아이센스리그 PC방 1시간 무료 이용권" in body and "khu_computer@khu.ac.kr" in body
     assert "<script>alert" not in body

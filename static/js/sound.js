@@ -40,8 +40,6 @@
           this._tone(c, 880, 0.1, 0.18, "triangle", 0.12);
         } else if (name === "success") { // 종소리 상승 3음
           [784, 988, 1319].forEach(function (f, i) { Sound._tone(c, f, i * 0.16, 0.9, "sine", 0.2); });
-        } else if (name === "limit") {   // 낮은 종소리 1음
-          this._tone(c, 262, 0, 1.2, "sine", 0.22);
         }
       } catch (e) {}
     }

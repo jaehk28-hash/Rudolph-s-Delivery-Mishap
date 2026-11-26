@@ -36,10 +36,6 @@
       var flag = null;
       try { flag = sessionStorage.getItem("rudolph_claim_sound"); sessionStorage.removeItem("rudolph_claim_sound"); } catch (e) {}
       if (flag) window.Sound.play("success");
-    } else if (kind === "limit") {
-      // 사용자가 화면을 처음 탭했을 때 한 번만
-      var once = function () { window.Sound.play("limit"); document.removeEventListener("pointerdown", once); };
-      document.addEventListener("pointerdown", once);
     }
   }
 })();

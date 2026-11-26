@@ -52,6 +52,7 @@ button { font: inherit; }
 @media (max-width: 480px) { .brand-title { display: none; } .nav { gap: 10px; font-size: .82rem; } }
 .site-footer { text-align: center; font-size: .78rem; color: var(--muted); padding: 18px 14px calc(18px + env(safe-area-inset-bottom)); background: rgba(10,16,32,.7); }
 .site-footer p { margin: 0 0 .25em; }
+.site-footer .made-with { margin: 8px 0 0; text-align: right; font-size: .55rem; opacity: .5; }
 
 .card { background: rgba(19,33,74,.82); border: 1px solid rgba(246,198,103,.28); border-radius: var(--radius); padding: 18px; margin: 0 0 14px;
   box-shadow: 0 6px 24px rgba(0,0,0,.35); }
@@ -126,7 +127,6 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .status-card { text-align: center; }
 .status-art { position: relative; max-width: 300px; margin: 8px auto 12px; }
 .status-art .art, .status-art img { display: block; width: 100%; height: auto; }
-.status-art .side-art { position: absolute; right: -16px; bottom: -10px; width: 34%; }
 .status-card .lead { font-size: 1.05rem; }
 .stamp { position: absolute; right: -6px; top: 8px; padding: 6px 14px; border: 5px double var(--red); color: var(--red); background: rgba(255,255,255,.88);
   font-weight: 900; font-size: 1.4rem; border-radius: 8px; transform: rotate(-14deg); letter-spacing: .06em; animation: stamp .6s cubic-bezier(.2,1.6,.4,1) .3s both; }
@@ -224,14 +224,12 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-glow)); }
 .tree-wrap { position: relative; width: min(100%, 480px); aspect-ratio: 2 / 3; margin: 0 auto 14px; }
 .tree-bg { position: absolute; inset: 0; opacity: .95; } .tree-bg .art, .tree-bg svg, .tree-bg img { width: 100%; height: 100%; display: block; }
-.slot { position: absolute; width: 10%; transform: translate(-50%, -50%); }
+.slot { position: absolute; width: 17%; transform: translate(-50%, -50%); }
 .slot .art, .slot img { display: block; width: 100%; height: auto; }
 .slot.lock .art-parcel_locked { filter: brightness(.55) saturate(.6); }
 .slot.lock .art-parcel_locked + .mini-lock { position: absolute; left: 50%; top: 30%; width: 44%; transform: translateX(-50%); }
 .mini-lock .art { width: 100%; }
-.slot.got .art-gift_open { filter: drop-shadow(0 0 5px var(--gold-glow)); }
-.mini-stamp { position: absolute; left: 50%; top: 40%; transform: translate(-50%, 0) rotate(-14deg); border: 2px solid var(--red); color: var(--red); background: rgba(255,255,255,.85);
-  font-weight: 900; font-size: clamp(.38rem, 1.6vw, .6rem); white-space: nowrap; padding: 0 3px; border-radius: 3px; }
+.slot.got .art-computer { filter: drop-shadow(0 0 6px var(--gold-glow)); }
 .slot-no { position: absolute; left: 50%; bottom: -20%; transform: translateX(-50%); font-size: clamp(.5rem, 2vw, .7rem); color: #fff; text-shadow: 0 0 3px #000; }
 
 /* ---------- 관리자 ---------- */

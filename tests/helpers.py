@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import re
@@ -43,7 +44,27 @@ def post(client, url, data=None, json_body=None, token=True, **kw):
     return client.post(url, data=data, **kw)
 
 
-def register(client, nick="tester", sid="2020100001", name="홍길동", pw="secret1", nxt=""):
+_mail_seq = itertools.count(1)
+
+
+def request_code(client, email, nxt=""):
+    return post(client, "/signup/email", {"email": email, "next": nxt})
+
+
+def last_code(app):
+    return re.search(r"\b\d{6}\b", app.outbox[-1][2]).group(0)
+
+
+def verify(client, email=None, nxt=""):
+    email = email or f"student{next(_mail_seq)}@khu.ac.kr"
+    request_code(client, email, nxt)
+    r = post(client, "/signup/email/code", {"code": last_code(client.application), "next": nxt})
+    assert r.status_code == 303, r.get_data(as_text=True)
+    return r
+
+
+def register(client, nick="tester", sid="2020100001", name="홍길동", pw="secret1", nxt="", email=None):
+    verify(client, email)
     return post(client, "/signup", {
         "nickname": nick, "real_name": name, "student_id": sid, "password": pw, "consent": "on", "next": nxt,
     })

@@ -15,10 +15,14 @@ def make_app(tmp_path, clock, **extra):
         "NOW_FN": clock,
         "HASH_METHOD": "pbkdf2:sha256:1",
         "ADMIN_PASSWORD": "adminpw",
-        "RATE_LIMITS": {"signup": (1000, 600), "login": (1000, 600), "admin": (1000, 600), "solve": (1000, 600)},
+        "RATE_LIMITS": {"signup": (1000, 600), "login": (1000, 600), "admin": (1000, 600), "solve": (1000, 600),
+                        "mail_ip": (1000, 600), "mail_addr": (1000, 3600)},
     }
+    outbox = []
+    conf["MAIL_SEND"] = lambda to, subject, body: outbox.append((to, subject, body))
     conf.update(extra)
     app = create_app(conf)
+    app.outbox = outbox
     conn = dbm.connect(app.config["DB_PATH"])
     dbm.init_db(conn, app.config["TOTAL_GIFTS"])
     conn.close()

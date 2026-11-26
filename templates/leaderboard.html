@@ -4,16 +4,17 @@
 <section class="card">
   <p class="mono label">TOP RECOVERY AGENTS</p>
   <h1>우수 회수 대원</h1>
-  <p class="muted small">회수 개수가 많은 순서예요. 동점이면 그 개수에 먼저 도달한(마지막 회수 시각이 빠른) 대원이 위에 있어요. 닉네임만 공개돼요.</p>
+  <p class="muted small">{{ total_gifts }}개를 먼저 모두 회수한 순서가 순위예요. 아직 도전 중인 대원은 순위 없이 표시돼요. 닉네임만 공개돼요.</p>
   {% if rows %}
   <table class="table board">
-    <thead><tr><th>순위</th><th>닉네임</th><th>회수</th><th>상금</th></tr></thead>
+    <thead><tr><th>순위</th><th>닉네임</th><th>회수</th><th>완주 시각</th><th>상금</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr class="{{ 'me' if r.id == my_id }} {{ 'winner' if r.prize }}">
-        <td class="rank-no">{{ r.rank }}</td>
+        <td class="rank-no">{{ r.rank or '-' }}</td>
         <td>{{ r.nickname }}{% if r.id == my_id %} <span class="tag">나</span>{% endif %}</td>
         <td>{{ r.cnt }}개</td>
+        <td>{{ r.last_ms|kst if r.done else '-' }}</td>
         <td>{% if r.prize %}{{ '{:,}'.format(r.prize) }}원{% else %}-{% endif %}</td>
       </tr>
     {% endfor %}
@@ -22,6 +23,6 @@
   {% else %}
   <p class="muted">아직 회수 기록이 없어요.</p>
   {% endif %}
-  <p class="small muted">상위 6명 시상 · 1등 30,000원 / 2·3등 각 20,000원 / 4·5·6등 각 10,000원</p>
+  <p class="small muted">선착순 6명 시상 · 1등 30,000원 / 2·3등 각 20,000원 / 4·5·6등 각 10,000원</p>
 </section>
 {% endblock %}

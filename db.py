@@ -10,9 +10,17 @@ CREATE TABLE IF NOT EXISTS users (
     nickname_lower TEXT NOT NULL UNIQUE,
     real_name TEXT NOT NULL DEFAULT '',
     student_id TEXT UNIQUE,
+    email TEXT,
     pw_hash TEXT NOT NULL,
     created_ms INTEGER NOT NULL,
     pc_voucher INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS email_codes (
+    email TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    sent_ms INTEGER NOT NULL,
+    expires_ms INTEGER NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS gifts (
     id INTEGER PRIMARY KEY,
@@ -66,6 +74,10 @@ def connect(path):
 def init_db(conn, total_gifts):
     """테이블 생성 + QR 토큰 시드. 재실행해도 기존 토큰은 유지된다."""
     conn.executescript(SCHEMA)
+    # 메일 인증 도입 전에 만든 DB 에는 email 컬럼을 추가한다
+    if "email" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
+        conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)")
     for n in range(1, total_gifts + 1):
         conn.execute(
             "INSERT OR IGNORE INTO gifts(id, token) VALUES (?, ?)",
