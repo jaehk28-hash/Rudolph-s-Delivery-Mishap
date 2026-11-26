@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_ranking.html" import rank_list with context %}
 {% block content %}
 <section class="alert-banner" role="alert">
   <span class="mono">[긴급]</span>
@@ -23,7 +24,7 @@
     <li><span class="step-no">1</span><b>QR 발견</b><span>전정대 공용 공간에 숨겨진 선물 QR을 찾아 스캔해요.</span></li>
     <li><span class="step-no">2</span><b>퍼즐로 자물쇠 풀기</b><span>선물마다 걸린 자물쇠 퍼즐을 풀어요.</span></li>
     <li><span class="step-no">3</span><b>선물 회수</b><span>자물쇠가 풀리면 [선물 회수하기]! 트리에 컴퓨터가 하나씩 켜져요.</span></li>
-    <li><span class="step-no">4</span><b>선착순 완주</b><span>{{ total_gifts }}개를 먼저 모두 회수한 대원이 상품을 받아요.</span></li>
+    <li><span class="step-no">4</span><b>순위 경쟁</b><span>많이 모은 순, 같으면 먼저 모은 순으로 상위 {{ prizes|length }}명이 상품을 받아요.</span></li>
   </ol>
 </section>
 
@@ -34,7 +35,7 @@
     <dt>장소</dt><dd>전자정보대학관 공용 공간 (출입 제한 구역 제외)</dd>
     <dt>대상</dt><dd>컴퓨터공학부 재학생</dd>
     <dt>회수</dt><dd>하루 제한 없음 · 같은 QR은 한 번만</dd>
-    <dt>순위</dt><dd>{{ total_gifts }}개를 모두 회수한 순서 (선착순)</dd>
+    <dt>순위</dt><dd>많이 모은 순 · 같으면 먼저 모은 순 (실시간 반영)</dd>
   </dl>
 </section>
 
@@ -50,16 +51,9 @@
 </section>
 
 <section class="card">
-  <div class="row-between"><h2>완주 대원 Top 5</h2><a class="more" href="{{ url_for('main.leaderboard') }}">전체 보기 →</a></div>
-  {% if top5 %}
-  <ol class="rank-list">
-    {% for r in top5 %}
-    <li><span class="rank-no">{{ r.rank }}</span><span class="nick">{{ r.nickname }}</span><span class="cnt">{{ r.last_ms|kst }}</span></li>
-    {% endfor %}
-  </ol>
-  {% else %}
-  <p class="muted">아직 완주한 대원이 없어요. 첫 번째 완주 대원이 되어 보세요!</p>
-  {% endif %}
+  <h2>우수 회수 대원 TOP {{ top_n }}</h2>
+  {{ rank_list(top_rows, top_n, me.nickname if me else none) }}
+  <p class="center"><a class="more" href="{{ url_for('main.leaderboard') }}">전체 순위 보기 →</a></p>
   {% if not me %}<p><a class="btn" href="{{ url_for('main.signup') }}">참가 등록하기</a></p>{% endif %}
 </section>
 
@@ -78,3 +72,4 @@
   </div>
 </section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/leaderboard.js') }}"></script>{% endblock %}

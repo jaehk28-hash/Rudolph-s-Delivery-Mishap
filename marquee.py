@@ -1,4 +1,4 @@
-"""보따리 화면의 COMPUTER 전구 간판. 5×7 도트 폰트와 켜진 전구 수 계산."""
+"""보따리 화면의 COMPUTER 전구 간판. 5×7 도트 폰트와 켜진 글자·전구 계산."""
 
 WORD = "COMPUTER"
 
@@ -33,9 +33,15 @@ WIDTH = (len(WORD) * ADVANCE - 1) * CELL
 HEIGHT = 7 * CELL
 
 
-def lit_count(mine, total):
-    """전체 전구 수 × mine / total 을 반올림 (0.5 는 올림)."""
+def lit_letters(mine, total):
+    """켜진 글자 수. 선물 8개면 1개당 1글자. 다른 개수면 비율로 나누고 내림해서,
+    전부 회수하기 전에는 단어가 완성되지 않는다."""
     if total <= 0:
         return 0
-    mine = max(0, min(mine, total))
-    return (2 * len(BULBS) * mine + total) // (2 * total)
+    return len(WORD) * max(0, min(mine, total)) // total
+
+
+def lit_count(mine, total):
+    """켜진 전구 수 = 앞에서부터 켜진 글자들의 전구 합."""
+    letters = lit_letters(mine, total)
+    return sum(row.count("#") for ch in WORD[:letters] for row in FONT[ch])

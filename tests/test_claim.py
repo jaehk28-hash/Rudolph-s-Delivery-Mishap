@@ -84,25 +84,6 @@ def test_event_window(user, tokens, app, clock):
     assert solve(user, 3, tokens[3]).status_code == 409
 
 
-def test_ranking_is_first_to_complete(app, tokens, make_user):
-    a, b, c = make_user("Aaa"), make_user("Bbb"), make_user("Ccc")
-    for n in range(1, 8):  # a 가 먼저 7개
-        solve_and_claim(a, n, tokens[n])
-    for n in range(1, 9):  # b 가 먼저 완주 (같은 시각이어도 순서가 갈림)
-        solve_and_claim(b, n, tokens[n])
-    page = c.get("/leaderboard").get_data(as_text=True)
-    assert page.count("30,000원") == 1 + 1 and page.count('class=" winner"') == 1  # 미완주자는 상금 없음 (+1 은 하단 안내)
-    solve_and_claim(a, 8, tokens[8])
-    page = a.get("/leaderboard").get_data(as_text=True)
-    assert page.index("Bbb") < page.index("Aaa") and "Ccc" not in page
-    assert page.count('winner"') == 2 and 'class="me' in page
-
-
-def test_incomplete_user_has_no_rank(user, tokens):
-    solve_and_claim(user, 1, tokens[1])
-    assert "아직 완주한 대원이 없어요" in user.get("/").get_data(as_text=True)
-
-
 def test_leaderboard_hides_personal_info(make_user, tokens, client):
     u = make_user("PublicNick")
     solve_and_claim(u, 1, tokens[1])

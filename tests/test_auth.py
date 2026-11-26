@@ -106,7 +106,8 @@ def test_csrf_required(client, app):
 def test_login_rate_limit(tmp_path, clock):
     from conftest import make_app
     app = make_app(tmp_path, clock, RATE_LIMITS={"signup": (100, 60), "login": (3, 600), "admin": (3, 600), "solve": (100, 60),
-                                                "mail_ip": (100, 60), "mail_addr": (100, 60)})
+                                                "mail_ip": (100, 60), "mail_addr": (100, 60),
+                                                "leaderboard": (100, 60)})
     c = app.test_client()
     for _ in range(3):
         assert "맞지 않아요" in login(c, "nobody").get_data(as_text=True)

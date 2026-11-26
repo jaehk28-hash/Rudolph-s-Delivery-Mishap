@@ -8,9 +8,20 @@ from helpers import solve_and_claim
 N = len(marquee.BULBS)
 
 
-@pytest.mark.parametrize("mine", [0, 1, 15, 29, 30])
-def test_lit_count_of_30(mine):
-    assert marquee.lit_count(mine, 30) == int(N * mine / 30 + 0.5)
+def bulbs_of(letters):
+    return sum("".join(marquee.FONT[ch]).count("#") for ch in letters)
+
+
+@pytest.mark.parametrize("mine", range(9))
+def test_one_gift_lights_one_letter(mine):
+    assert marquee.lit_letters(mine, 8) == mine
+    assert marquee.lit_count(mine, 8) == bulbs_of("COMPUTER"[:mine])
+
+
+@pytest.mark.parametrize("mine,letters", [(0, 0), (1, 0), (15, 4), (29, 7), (30, 8)])
+def test_other_totals_use_ratio(mine, letters):
+    assert marquee.lit_letters(mine, 30) == letters
+    assert marquee.lit_count(mine, 30) == bulbs_of("COMPUTER"[:letters])
 
 
 def test_font_and_bounds():

@@ -16,7 +16,8 @@ def make_app(tmp_path, clock, **extra):
         "HASH_METHOD": "pbkdf2:sha256:1",
         "ADMIN_PASSWORD": "adminpw",
         "RATE_LIMITS": {"signup": (1000, 600), "login": (1000, 600), "admin": (1000, 600), "solve": (1000, 600),
-                        "mail_ip": (1000, 600), "mail_addr": (1000, 3600)},
+                        "mail_ip": (1000, 600), "mail_addr": (1000, 3600),
+                        "leaderboard": (1000, 60)},
     }
     outbox = []
     conf["MAIL_SEND"] = lambda to, subject, body: outbox.append((to, subject, body))

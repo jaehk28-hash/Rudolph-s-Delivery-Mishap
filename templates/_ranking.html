@@ -1,0 +1,18 @@
+{# 순위 목록. static/js/leaderboard.js 가 같은 구조로 다시 그린다. rows: 상위 limit 명 #}
+{% macro rank_list(rows, limit, my_nick) %}
+<ol class="rank-list" data-ranking data-url="{{ url_for('main.api_leaderboard') }}" data-limit="{{ limit }}"
+    data-winners="{{ prizes|length }}" data-total="{{ total_gifts }}" data-me="{{ my_nick or '' }}">
+  {% for i in range(1, ([rows|length, [limit, prizes|length]|min]|max) + 1) %}
+  {% set r = rows[i - 1] if i <= rows|length else none %}
+  <li class="{{ 'winner' if i <= prizes|length }}{{ ' empty' if not r }}{{ ' me' if r and r.nickname == my_nick }}">
+    <span class="rank-no">{{ i }}</span>
+    {% if r %}
+    <span class="nick">{{ r.nickname }}{% if r.nickname == my_nick %} <span class="tag">나</span>{% endif %}</span>
+    <span class="cnt">{{ r.cnt }} / {{ total_gifts }}</span>
+    {% else %}
+    <span class="nick">아직 없음</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

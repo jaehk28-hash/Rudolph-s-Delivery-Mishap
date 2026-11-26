@@ -36,6 +36,7 @@ NEXT_RE = re.compile(r"^/g/\d{1,3}\?k=[A-Za-z0-9_-]{1,64}$")
 EMAIL_RE = re.compile(r"^[a-z0-9._-]{1,64}@khu\.ac\.kr$")
 CODE_RE = re.compile(r"^[0-9]{6}$")
 WEEKDAYS = "월화수목금토일"
+HOME_TOP_N = 3  # 메인 화면 순위 미리보기 인원
 
 
 # ------------------------------------------------------------------ 기본 헬퍼
@@ -133,26 +134,23 @@ def count_total(db, uid):
 
 
 def ranking(db, include_zero=False):
-    """전부 회수(완주)한 순서가 순위. 완주 전에는 순위·상금이 없다.
-    회수는 BEGIN IMMEDIATE 로 직렬화되므로 마지막 회수의 claims.id 순서에는 동점이 없다."""
+    """회수 개수가 많은 순, 같으면 그 개수에 먼저 도달한 순(마지막 회수 시각 → claims.id).
+    1개 이상 회수해야 순위가 생긴다. 쿼리 한 번으로 계산하며 캐시하지 않는다."""
     join = "LEFT JOIN" if include_zero else "JOIN"
-    total, prizes = cfg("TOTAL_GIFTS"), cfg("PRIZES")
     rows = db.execute(
         f"""SELECT u.id, u.nickname, u.real_name, u.student_id, u.email, u.pc_voucher,
                    COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms, MAX(c.id) AS last_id
-            FROM users u {join} claims c ON c.user_id = u.id AND c.gift_id <= :total
+            FROM users u {join} claims c ON c.user_id = u.id AND c.gift_id <= ?
             GROUP BY u.id
-            ORDER BY (COUNT(c.id) >= :total) DESC,
-                     CASE WHEN COUNT(c.id) >= :total THEN MAX(c.id) END ASC,
-                     cnt DESC, last_id ASC, u.id ASC""",
-        {"total": total},
+            ORDER BY cnt DESC, last_ms ASC, last_id ASC, u.id ASC""",
+        (cfg("TOTAL_GIFTS"),),
     ).fetchall()
+    prizes = cfg("PRIZES")
     out = []
     for i, r in enumerate(rows, 1):
         d = dict(r)
-        d["done"] = d["cnt"] >= total
-        d["rank"] = i if d["done"] else None  # 완주자가 항상 앞에 정렬된다
-        d["prize"] = prizes[i - 1] if d["done"] and i <= len(prizes) else 0
+        d["rank"] = i if d["cnt"] else None  # 0개인 사람은 항상 뒤에 정렬된다
+        d["prize"] = prizes[i - 1] if d["cnt"] and i <= len(prizes) else 0
         out.append(d)
     return out
 
@@ -310,15 +308,22 @@ def index():
         status = f"진행 {(today - start.date()).days + 1}일차 / {total_days}일"
     else:
         status = "종료"
-    top5 = [r for r in ranking(db) if r["done"]][:5]
-    return render_template("index.html", status=status, top5=top5)
+    top_rows = ranking(db)[:HOME_TOP_N]
+    return render_template("index.html", status=status, top_rows=top_rows, top_n=HOME_TOP_N)
 
 
 @bp.get("/leaderboard")
 def leaderboard():
-    rows = ranking(get_db())[:100]
-    me = current_user()
-    return render_template("leaderboard.html", rows=rows, my_id=me["id"] if me else None)
+    return render_template("leaderboard.html", rows=ranking(get_db())[:100])
+
+
+@bp.get("/api/leaderboard")
+def api_leaderboard():
+    if not rate_ok("leaderboard", client_ip()):
+        return jsonify(ok=False), 429
+    # 공개해도 되는 항목만 골라 담는다
+    return jsonify(rows=[{"rank": r["rank"], "nickname": r["nickname"], "count": r["cnt"]}
+                         for r in ranking(get_db())[:100]])
 
 
 @bp.get("/bundle")
@@ -626,8 +631,10 @@ def done(n):
     db = get_db()
     if not db.execute("SELECT 1 FROM claims WHERE user_id=? AND gift_id=?", (user["id"], n)).fetchone():
         return redirect(gift_next_url(n, row["token"]))
-    rank = next((r["rank"] for r in ranking(db) if r["id"] == user["id"]), None)
-    return status_view("success", n, mine=count_total(db, user["id"]), rank=rank)
+    mine, rank = count_total(db, user["id"]), None
+    if mine >= cfg("TOTAL_GIFTS"):  # 전부 모은 경우에만 완주 안내
+        rank = next(r["rank"] for r in ranking(db) if r["id"] == user["id"])
+    return status_view("success", n, mine=mine, rank=rank)
 
 
 # ------------------------------------------------------------------ 관리자

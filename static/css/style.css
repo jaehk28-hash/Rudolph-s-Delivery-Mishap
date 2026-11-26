@@ -107,7 +107,12 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .rank-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
 .rank-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(0,0,0,.2); border-radius: 10px; }
 .rank-no { width: 28px; height: 28px; border-radius: 50%; background: var(--gold); color: #2a1b00; font-weight: 900; display: inline-grid; place-items: center; font-size: .85rem; }
-.nick { flex: 1; font-weight: 700; } .cnt { color: var(--gold-glow); font-family: var(--mono); }
+.nick { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; } .cnt { color: var(--gold-glow); font-family: var(--mono); white-space: nowrap; }
+/* 기본은 테두리만, 시상권(winner)은 금색 원 */
+.rank-list .rank-no { flex: none; background: transparent; color: var(--muted); border: 1px solid rgba(169,178,207,.5); }
+.rank-list .winner .rank-no { background: var(--gold); color: #2a1b00; border-color: var(--gold); }
+.rank-list .empty .nick { color: var(--muted); font-weight: 400; }
+.rank-list li.me { background: rgba(214,40,57,.28); outline: 1px solid var(--red); }
 .cctv-card { display: grid; grid-template-columns: 140px 1fr; gap: 14px; align-items: center; }
 .cctv { position: relative; overflow: hidden; border-radius: 10px; background: #111; filter: grayscale(1) contrast(1.2) brightness(.95); border: 2px solid #555; }
 .cctv .art { display: block; }
@@ -119,9 +124,6 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 @media (max-width: 480px) { .hero { grid-template-columns: 90px 1fr; } .hero-art .art { width: 90px; } .cctv-card { grid-template-columns: 110px 1fr; } }
 
 /* ---------- 순위표 ---------- */
-.board td, .board th { font-size: .95rem; }
-.board tr.winner td { background: rgba(246,198,103,.08); }
-.board tr.me td { background: rgba(214,40,57,.28); font-weight: 800; }
 .tag { background: var(--red); color: #fff; padding: 1px 8px; border-radius: 999px; font-size: .72rem; }
 
 /* ---------- 상태/결과 화면 ---------- */
