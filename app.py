@@ -830,9 +830,26 @@ def register_cli(app):
     def init_db_cmd():
         """테이블 생성 + QR 토큰 시드 (재실행해도 토큰 유지)."""
         conn = dbm.connect(app.config["DB_PATH"])
-        dbm.init_db(conn, app.config["TOTAL_GIFTS"])
+        total = app.config["TOTAL_GIFTS"]
+        dbm.init_db(conn, total)
+        click.echo(f"DB 준비 완료: {app.config['DB_PATH']} (선물 {total}개)")
+        unclaimed, claimed = dbm.extra_gifts(conn, total)
+        if unclaimed or claimed:
+            click.echo(f"경고: 설정(TOTAL_GIFTS={total})보다 많은 선물이 DB에 {len(unclaimed) + len(claimed)}개 있습니다.", err=True)
+        if claimed:
+            click.echo(f"회수 기록이 있어 남겨 두는 번호: {', '.join(map(str, claimed))}", err=True)
+        if unclaimed:
+            try:
+                yes = click.confirm(
+                    f"회수 기록이 없는 {len(unclaimed)}개(번호 {', '.join(map(str, unclaimed))})를 지울까요? "
+                    "토큰·설치 위치·풀이 시도 기록도 함께 삭제됩니다", default=False)
+            except click.Abort:  # 입력을 받을 수 없는 환경 (스크립트 등)
+                yes = False
+            if yes:
+                click.echo(f"{dbm.delete_unclaimed_gifts(conn, unclaimed)}개 삭제")
+            else:
+                click.echo("지우지 않았습니다.")
         conn.close()
-        click.echo(f"DB 준비 완료: {app.config['DB_PATH']} (선물 {app.config['TOTAL_GIFTS']}개)")
 
     @app.cli.command("test-mail")
     @click.argument("to")
@@ -866,9 +883,9 @@ def register_cli(app):
         html = (
             '<!doctype html><html lang="ko"><meta charset="utf-8"><title>QR 인쇄용</title><style>'
             "@page{size:A4;margin:10mm}body{margin:0;font-family:system-ui,sans-serif}"
-            ".page{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:6mm;height:277mm;page-break-after:always}"
-            ".card{border:1px dashed #888;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4mm}"
-            ".qr svg{width:68mm;height:68mm}.no{font-size:22pt;font-weight:800;margin-top:2mm}.sub{font-size:9pt;color:#555}"
+            ".page{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr));gap:6mm;height:276mm;page-break-after:always}.page:last-child{page-break-after:auto}"
+            ".card{border:1px dashed #888;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2mm;break-inside:avoid}"
+            ".qr svg{width:60mm;height:60mm}.no{font-size:22pt;font-weight:800;margin-top:2mm}.sub{font-size:9pt;color:#555}"
             f"</style><body>{pages}</body></html>"
         )
         with open(os.path.join(out, "sheet.html"), "w", encoding="utf-8") as f:

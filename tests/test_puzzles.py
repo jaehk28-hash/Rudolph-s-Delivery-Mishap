@@ -15,7 +15,10 @@ def test_normalize():
 
 def test_default_mapping_cycles(app):
     book = app.config["PUZZLE_BOOK"]
-    assert [book.puzzle_id_for(n) for n in (1, 2, 8, 9, 16, 17, 30)] == [1, 2, 8, 1, 8, 1, 6]
+    total = app.config["TOTAL_GIFTS"]
+    assert total == len(book.items) == 8  # 선물과 퍼즐이 1:1
+    assert [book.puzzle_id_for(n) for n in range(1, total + 1)] == list(range(1, 9))
+    assert [book.puzzle_id_for(n) for n in (9, 16, 17)] == [1, 8, 1]  # 더 많으면 순환
 
 
 def test_map_override(tmp_path, clock, client):

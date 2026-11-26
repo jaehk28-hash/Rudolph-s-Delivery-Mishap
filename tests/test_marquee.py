@@ -18,16 +18,16 @@ def test_one_gift_lights_one_letter(mine):
     assert marquee.lit_count(mine, 8) == bulbs_of("COMPUTER"[:mine])
 
 
-@pytest.mark.parametrize("mine,letters", [(0, 0), (1, 0), (15, 4), (29, 7), (30, 8)])
+@pytest.mark.parametrize("mine,letters", [(0, 0), (1, 0), (8, 4), (15, 7), (16, 8)])
 def test_other_totals_use_ratio(mine, letters):
-    assert marquee.lit_letters(mine, 30) == letters
-    assert marquee.lit_count(mine, 30) == bulbs_of("COMPUTER"[:letters])
+    assert marquee.lit_letters(mine, 16) == letters
+    assert marquee.lit_count(mine, 16) == bulbs_of("COMPUTER"[:letters])
 
 
 def test_font_and_bounds():
     assert all(len(rows) == 7 and all(len(r) == 5 for r in rows) for rows in marquee.FONT.values())
     assert set(marquee.WORD) == set(marquee.FONT) and len(set(marquee.BULBS)) == N
-    assert marquee.lit_count(0, 30) == 0 and marquee.lit_count(30, 30) == N
+    assert marquee.lit_count(0, 8) == 0 and marquee.lit_count(8, 8) == N
     assert marquee.lit_count(-1, 8) == 0 and marquee.lit_count(9, 8) == N
 
 

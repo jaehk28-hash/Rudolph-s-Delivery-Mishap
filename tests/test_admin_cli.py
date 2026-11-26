@@ -102,3 +102,31 @@ def test_security_headers_and_pages(client):
     assert "[긴급]" in body and "전정대 일대 선물 8개 분실" in body and "루돌프의 배송 완료를 도와주세요!" in body
     assert "100,000원" in body and "아이센스리그 PC방 1시간 무료 이용권" in body and "khu_computer@khu.ac.kr" in body
     assert "<script>alert" not in body
+
+
+def test_init_db_asks_before_deleting_extra_gifts(app, tokens, user):
+    from helpers import solve
+    conn = dbm.connect(app.config["DB_PATH"])
+    for n in (9, 10, 11):
+        conn.execute("INSERT INTO gifts(id, token) VALUES (?, ?)", (n, f"old{n}"))
+    conn.execute("INSERT INTO claims(user_id, gift_id, claimed_ms) VALUES (1, 9, 1)")
+    conn.execute("INSERT INTO attempts(user_id, gift_id, ts, ok) VALUES (1, 10, 1, 0)")
+    ids = lambda: [r["id"] for r in conn.execute("SELECT id FROM gifts ORDER BY id")]
+    runner = app.test_cli_runner()
+
+    for answer in ("n\n", "\n", ""):  # 거절, 그냥 엔터, 입력 없음: 모두 유지
+        r = runner.invoke(args=["init-db"], input=answer)
+        assert r.exit_code == 0 and "경고" in r.output and "지우지 않았습니다" in r.output, r.output
+        assert ids() == list(range(1, 12))
+
+    r = runner.invoke(args=["init-db"], input="y\n")
+    assert r.exit_code == 0 and "2개 삭제" in r.output, r.output
+    assert ids() == list(range(1, 10))  # 회수 기록이 있는 9번은 남음
+    assert conn.execute("SELECT COUNT(*) FROM claims").fetchone()[0] == 1
+    assert {n: t for n, t in ((r["id"], r["token"]) for r in conn.execute("SELECT id, token FROM gifts")) if n <= 8} == tokens
+    conn.close()
+
+
+def test_init_db_without_extra_gifts_is_quiet(app):
+    r = app.test_cli_runner().invoke(args=["init-db"])
+    assert r.exit_code == 0 and "경고" not in r.output

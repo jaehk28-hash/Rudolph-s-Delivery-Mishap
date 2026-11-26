@@ -71,6 +71,32 @@ def connect(path):
     return conn
 
 
+def extra_gifts(conn, total_gifts):
+    """설정 개수보다 번호가 큰 선물: (회수 기록 없는 번호, 회수 기록 있는 번호)."""
+    rows = conn.execute(
+        """SELECT g.id, EXISTS(SELECT 1 FROM claims c WHERE c.gift_id = g.id) AS claimed
+           FROM gifts g WHERE g.id > ? ORDER BY g.id""", (total_gifts,)).fetchall()
+    return [r["id"] for r in rows if not r["claimed"]], [r["id"] for r in rows if r["claimed"]]
+
+
+def delete_unclaimed_gifts(conn, ids):
+    """회수 기록이 없는 선물만 삭제 (딸린 풀이 시도·unlock 포함). 삭제한 개수를 돌려준다."""
+    deleted = 0
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for n in ids:
+            if conn.execute("SELECT 1 FROM claims WHERE gift_id=?", (n,)).fetchone():
+                continue  # 확인하는 사이에 회수된 선물은 남긴다
+            conn.execute("DELETE FROM unlocks WHERE gift_id=?", (n,))
+            conn.execute("DELETE FROM attempts WHERE gift_id=?", (n,))
+            deleted += conn.execute("DELETE FROM gifts WHERE id=?", (n,)).rowcount
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return deleted
+
+
 def init_db(conn, total_gifts):
     """테이블 생성 + QR 토큰 시드. 재실행해도 기존 토큰은 유지된다."""
     conn.executescript(SCHEMA)
