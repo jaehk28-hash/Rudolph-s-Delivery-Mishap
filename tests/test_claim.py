@@ -101,7 +101,6 @@ def test_ranking_is_first_to_complete(app, tokens, make_user):
 def test_incomplete_user_has_no_rank(user, tokens):
     solve_and_claim(user, 1, tokens[1])
     assert "아직 완주한 대원이 없어요" in user.get("/").get_data(as_text=True)
-    assert '<b>-</b><span>완주 순위</span>' in user.get("/bundle").get_data(as_text=True)
 
 
 def test_leaderboard_hides_personal_info(make_user, tokens, client):
@@ -118,7 +117,8 @@ def test_bundle_page(user, tokens):
     solve_and_claim(user, 1, tokens[1])
     page = user.get("/bundle").get_data(as_text=True)
     assert page.count('class="slot got"') == 1 and page.count('class="slot lock"') == 7
-    assert page.count("art-computer") == 1 and "남은 선물" in page
+    assert page.count("art-computer") == 1 and 'aria-label="선물 1개 회수, 8개 중"' in page
+    assert 'class="stats"' not in page and "progressbar" not in page
 
 
 def test_exclusive_claim_mode(tmp_path, clock):

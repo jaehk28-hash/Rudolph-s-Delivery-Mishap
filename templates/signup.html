@@ -13,8 +13,8 @@
     <label>닉네임 <small>(순위표에 공개 · 2~12자 한글/영문/숫자/_/-)</small>
       <input name="nickname" value="{{ form.nickname }}" required minlength="2" maxlength="12" autocapitalize="off">
     </label>
-    <label>이름 <small>(비공개)</small>
-      <input name="real_name" value="{{ form.real_name }}" required maxlength="20">
+    <label>이름 <small>(비공개 · 실명을 써주세요)</small>
+      <input name="real_name" value="{{ form.real_name }}" placeholder="실명을 입력해 주세요" required maxlength="20">
     </label>
     <label>학번 <small>(비공개 · 숫자 8~10자리)</small>
       <input name="student_id" value="{{ form.student_id }}" required inputmode="numeric" pattern="[0-9]{8,10}" maxlength="10">

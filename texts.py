@@ -37,7 +37,6 @@ FOOTER_LINES = [
     "전자정보대학관 240호 · khu_computer@khu.ac.kr",
 ]
 INSTAGRAM = ("@khu_computer", "https://www.instagram.com/khu_computer")
-LINKTREE = ("linktr.ee/khu_computer", "https://linktr.ee/khu_computer")
 
 MAIL_BODY = (
     "루돌프의 배송 사고 참가 인증 코드입니다.\n\n"

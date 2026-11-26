@@ -4,12 +4,7 @@
 <section class="card">
   <p class="mono label">MY BUNDLE</p>
   <h1>나의 선물 보따리</h1>
-  <div class="stats">
-    <div><b>{{ mine }}</b> / {{ total_gifts }}<span>회수</span></div>
-    <div><b>{{ total_gifts - mine }}</b><span>남은 선물</span></div>
-    <div><b>{{ rank if rank else '-' }}</b><span>완주 순위</span></div>
-  </div>
-  <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total_gifts }}" aria-valuenow="{{ mine }}"><i style="width: {{ (mine * 100 / total_gifts)|round(1) }}%"></i></div>
+  {% include "_marquee.html" %}
 </section>
 <section class="tree-wrap" aria-label="선물 트리">
   <div class="tree-bg">{{ art('tree') }}</div>

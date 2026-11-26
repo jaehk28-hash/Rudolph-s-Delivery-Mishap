@@ -221,8 +221,20 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin: 10px 0; }
 .stats > div { background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px 4px; font-size: 1.2rem; }
 .stats b { font-size: 1.6rem; color: var(--gold-glow); } .stats span { display: block; font-size: .75rem; color: var(--muted); }
-.progress { height: 12px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
-.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-glow)); }
+/* COMPUTER 전구 간판 */
+.marquee { display: block; width: 100%; max-width: 480px; height: auto; margin: 10px auto 0; }
+.bulbs-off circle { fill: var(--night-600); }
+.bulbs-on { filter: drop-shadow(0 0 3px var(--gold)); }
+.bulbs-on circle { fill: var(--gold-glow); stroke: var(--gold); stroke-width: 1.2; animation: bulb-flicker 3s ease-in-out infinite; }
+.bulbs-on .d1 { animation-delay: -.7s; } .bulbs-on .d2 { animation-delay: -1.3s; }
+.bulbs-on .d3 { animation-delay: -1.9s; } .bulbs-on .d4 { animation-delay: -2.4s; }
+.bulbs-on circle.recent { transform-box: fill-box; transform-origin: center;
+  animation: bulb-burst .7s ease-in-out .3s 2, bulb-flicker 3s ease-in-out 1.7s infinite; }
+.marquee.complete { animation: marquee-flash 1.4s ease-out .4s 1; }
+@keyframes bulb-flicker { 50% { opacity: .82; } }
+@keyframes bulb-burst { 50% { fill: #fff; transform: scale(1.55); } }
+@keyframes marquee-flash { 40% { filter: brightness(1.7) drop-shadow(0 0 10px var(--gold-glow)); } }
+@media (prefers-reduced-motion: reduce) { .marquee, .bulbs-on circle, .bulbs-on circle.recent { animation: none; } }
 .tree-wrap { position: relative; width: min(100%, 480px); aspect-ratio: 2 / 3; margin: 0 auto 14px; }
 .tree-bg { position: absolute; inset: 0; opacity: .95; } .tree-bg .art, .tree-bg svg, .tree-bg img { width: 100%; height: 100%; display: block; }
 .slot { position: absolute; width: 17%; transform: translate(-50%, -50%); }

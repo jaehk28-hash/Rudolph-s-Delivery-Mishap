@@ -5,7 +5,7 @@
 
 ## 구조
 - `app.py` 라우트/검증/회수 트랜잭션/관리자/CLI (`create_app`). `wsgi.py` 는 gunicorn 진입점
-- `config.py` 환경변수 · `db.py` SQLite(WAL) 스키마 · `mailer.py` 인증 메일 SMTP · `puzzles.py` 퍼즐 로딩/정답 검증 · `texts.py` 화면 문구 · `art.py` 이미지 플레이스홀더(SVG)
+- `config.py` 환경변수 · `db.py` SQLite(WAL) 스키마 · `mailer.py` 인증 메일 SMTP · `puzzles.py` 퍼즐 로딩/정답 검증 · `texts.py` 화면 문구 · `art.py` 이미지 플레이스홀더(SVG) · `marquee.py` 보따리의 COMPUTER 전구 간판
 - `puzzle_data/puzzles.json` 퍼즐 정의 + **정답** (서버 전용. static/templates 에 두지 말 것)
 - `templates/` Jinja, `static/` css·js·`tree_slots.json`(보따리 트리 칸 좌표)·`img/`(에셋을 넣는 곳)
 - `tests/` pytest, `deploy/rudolph.service` systemd, `data/`(DB, gitignore), `qr_out/`(gitignore)

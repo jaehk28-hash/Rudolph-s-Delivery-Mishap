@@ -1,0 +1,9 @@
+{# lit: 켜진 전구 수, recent_from: 이번 회수로 새로 켜진 첫 전구 번호 #}
+<svg class="marquee{{ ' complete' if lit == marquee.BULBS|length }}" viewBox="-6 -6 {{ marquee.WIDTH + 12 }} {{ marquee.HEIGHT + 12 }}" role="img" aria-label="선물 {{ mine }}개 회수, {{ total_gifts }}개 중">
+  <g class="bulbs-off">
+    {% for x, y in marquee.BULBS[lit:] %}<circle cx="{{ x }}" cy="{{ y }}" r="3.8"/>{% endfor %}
+  </g>
+  <g class="bulbs-on">
+    {% for x, y in marquee.BULBS[:lit] %}<circle class="d{{ loop.index0 % 5 }}{{ ' recent' if loop.index0 >= recent_from }}" cx="{{ x }}" cy="{{ y }}" r="4.2"/>{% endfor %}
+  </g>
+</svg>

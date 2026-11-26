@@ -22,6 +22,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import art as art_mod
 import db as dbm
 import mailer
+import marquee
 import texts
 from config import KST, default_config, parse_when
 from puzzles import PuzzleBook
@@ -327,10 +328,10 @@ def bundle():
         return redirect(url_for("main.login"))
     db = get_db()
     claimed = {r["gift_id"] for r in db.execute("SELECT gift_id FROM claims WHERE user_id=?", (me["id"],))}
-    rank = next((r["rank"] for r in ranking(db) if r["id"] == me["id"]), None)
+    mine, total = count_total(db, me["id"]), cfg("TOTAL_GIFTS")
     return render_template(
-        "bundle.html", slots=current_app.config["TREE_SLOTS"], claimed=claimed,
-        mine=count_total(db, me["id"]), rank=rank,
+        "bundle.html", slots=current_app.config["TREE_SLOTS"], claimed=claimed, mine=mine,
+        marquee=marquee, lit=marquee.lit_count(mine, total), recent_from=marquee.lit_count(mine - 1, total),
     )
 
 
