@@ -17,7 +17,7 @@
 </section>
 
 <section class="card">
-  <h2>QR {{ total_gifts }}개</h2>
+  <div class="row-between"><h2>QR {{ total_gifts }}개</h2><a class="btn small-btn" href="{{ url_for('main.admin_qr_sheet') }}">인쇄용 QR 시트</a></div>
   <div class="scroll-x">
   <table class="table small">
     <thead><tr><th>#</th><th>설치 위치</th><th>점검</th><th>회수</th><th>마지막 회수</th><th>퍼즐</th></tr></thead>

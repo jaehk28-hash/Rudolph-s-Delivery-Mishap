@@ -1,0 +1,33 @@
+/* 관리자 QR 스티커 시트. A4 한 장에 2×3.
+   가로 194mm = 210 - 여백 8×2, 세로 275mm (297 - 16 = 281 안쪽, 여유를 둬야 맨 아랫줄이 안 깨짐) */
+@page { size: A4; margin: 8mm; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; color: #13214a; background: #fff; }
+.toolbar { width: 194mm; margin: 12px auto; font-size: 14px; }
+.toolbar p { margin: 0 0 4px; }
+
+.sheet { width: 194mm; height: 275mm; margin: 0 auto; display: grid; gap: 3mm 4mm;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.sticker { display: flex; flex-direction: column; align-items: center; overflow: hidden; break-inside: avoid;
+  background: #c9a47a; border: .3mm dashed #6b4f2f; border-radius: 3mm; }
+.sticker header { width: 100%; height: 9mm; flex: none; display: flex; align-items: center; justify-content: center; gap: 2mm;
+  background: #13214a; color: #fff; white-space: nowrap; }
+.sticker header b { font-size: 11pt; } .sticker header span { font-size: 7.5pt; color: #ffe3a3; }
+/* QR 은 여백(2모듈) 포함 68mm → 검은 코드 부분이 60mm 이상 */
+.qr-panel { flex: none; width: 69mm; height: 69mm; margin-top: 1.5mm; padding: .5mm; background: #fff; border-radius: 2mm; }
+.qr-panel svg { display: block; width: 68mm; height: 68mm; }
+.sticker footer { position: relative; flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; }
+.no { font-size: 24pt; font-weight: 900; line-height: 1; letter-spacing: .02em; }
+.seal { position: absolute; right: 3mm; top: calc(50% - 4.5mm); width: 9mm; height: 9mm; transform: rotate(-14deg);
+  display: flex; align-items: center; justify-content: center; text-align: center; border: .6mm double #a81e2c; border-radius: 50%;
+  color: #a81e2c; font-size: 4.5pt; font-weight: 900; line-height: 1.2; }
+
+@media screen {
+  body { padding-bottom: 12px; overflow-x: auto; }
+  .sheet { margin-bottom: 12px; outline: 1px solid #ddd; outline-offset: 4mm; }
+}
+@media print {
+  .toolbar { display: none; }
+  .sheet { margin: 0 auto; break-after: page; }
+  .sheet:last-of-type { break-after: auto; }
+}

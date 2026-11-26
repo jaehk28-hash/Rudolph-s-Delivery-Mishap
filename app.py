@@ -212,6 +212,12 @@ def gift_next_url(n, token):
     return f"/g/{n}?k={token}"
 
 
+def gift_qr(base_url, n, token):
+    """선물 QR (오류정정 Q). SVG 는 viewBox 를 써야(omitsize) CSS 로 줄여도 잘리지 않는다."""
+    import segno
+    return segno.make(f"{base_url.rstrip('/')}{gift_next_url(n, token)}", error="q", boost_error=False)
+
+
 def claim_tx(db, user, n):
     """회수 등록. 호출 전 BEGIN IMMEDIATE 로 직렬화되어 있어야 한다."""
     es = event_state()
@@ -739,6 +745,18 @@ def admin_voucher(uid):
     return redirect(url_for("main.admin") + "#people")
 
 
+@bp.get("/admin/qr-sheet")
+def admin_qr_sheet():
+    if not require_admin():
+        return redirect(url_for("main.admin"))
+    base = cfg("BASE_URL").rstrip("/")
+    rows = get_db().execute("SELECT id, token FROM gifts WHERE id<=? ORDER BY id", (cfg("TOTAL_GIFTS"),)).fetchall()
+    cards = [{"n": r["id"], "svg": Markup(gift_qr(base, r["id"], r["token"]).svg_inline(border=2, omitsize=True))}
+             for r in rows]
+    pages = [cards[i:i + 6] for i in range(0, len(cards), 6)]
+    return render_template("qr_sheet.html", cards=cards, pages=pages, base_url=base)
+
+
 @bp.get("/admin/export.csv")
 def admin_export():
     if not require_admin():
@@ -873,7 +891,6 @@ def register_cli(app):
     @click.option("--out", default="qr_out", show_default=True, help="출력 폴더")
     def make_qr_cmd(out):
         """선물별 QR SVG + A4 인쇄용 sheet.html (한 페이지 6개, 오류정정 Q)."""
-        import segno
         conn = dbm.connect(app.config["DB_PATH"])
         rows = conn.execute("SELECT id, token FROM gifts WHERE id<=? ORDER BY id", (app.config["TOTAL_GIFTS"],)).fetchall()
         conn.close()
@@ -883,10 +900,9 @@ def register_cli(app):
         base = app.config["BASE_URL"].rstrip("/")
         cards = []
         for r in rows:
-            url = f"{base}/g/{r['id']}?k={r['token']}"
-            qr = segno.make(url, error="q")
+            qr = gift_qr(base, r["id"], r["token"])
             qr.save(os.path.join(out, f"gift_{r['id']:02d}.svg"), scale=10, border=2)
-            cards.append(f'<div class="card"><div class="qr">{qr.svg_inline(scale=6, border=2)}</div>'
+            cards.append(f'<div class="card"><div class="qr">{qr.svg_inline(border=2, omitsize=True)}</div>'
                          f'<div class="no">선물 #{r["id"]:02d}</div><div class="sub">루돌프의 배송 사고 · 종강 선물 회수 작전</div></div>')
         pages = "".join('<section class="page">' + "".join(cards[i:i + 6]) + "</section>" for i in range(0, len(cards), 6))
         html = (
@@ -894,7 +910,7 @@ def register_cli(app):
             "@page{size:A4;margin:10mm}body{margin:0;font-family:system-ui,sans-serif}"
             ".page{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr));gap:6mm;height:276mm;page-break-after:always}.page:last-child{page-break-after:auto}"
             ".card{border:1px dashed #888;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2mm;break-inside:avoid}"
-            ".qr svg{width:60mm;height:60mm}.no{font-size:22pt;font-weight:800;margin-top:2mm}.sub{font-size:9pt;color:#555}"
+            ".qr svg{display:block;width:65mm;height:65mm}.no{font-size:22pt;font-weight:800;margin-top:2mm}.sub{font-size:9pt;color:#555}"
             f"</style><body>{pages}</body></html>"
         )
         with open(os.path.join(out, "sheet.html"), "w", encoding="utf-8") as f:

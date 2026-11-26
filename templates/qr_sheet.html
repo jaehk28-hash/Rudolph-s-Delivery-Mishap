@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>QR 스티커 시트 · {{ texts.EVENT_TITLE }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr-sheet.css') }}">
+</head>
+<body>
+  <aside class="toolbar">
+    <p><b>QR 스티커 {{ cards|length }}개 · A4 {{ pages|length }}장</b> — <a href="{{ url_for('main.admin') }}">관리자 화면으로</a></p>
+    <p>인쇄(Ctrl/⌘+P) 설정: 용지 A4, 배율 100%, 머리글·바닥글 끄기. 붙이기 전에 휴대폰으로 스캔해 보세요.</p>
+    <p>QR 주소: <code>{{ base_url }}/g/번호?k=…</code></p>
+  </aside>
+  {% if not cards %}<p class="toolbar">선물이 없습니다. 먼저 <code>flask --app app init-db</code> 를 실행하세요.</p>{% endif %}
+  {% for page in pages %}
+  <section class="sheet">
+    {% for c in page %}
+    <article class="sticker" data-gift="{{ c.n }}">
+      <header><b>{{ texts.EVENT_TITLE }}</b><span>{{ texts.EVENT_SUBTITLE }}</span></header>
+      <div class="qr-panel">{{ c.svg }}</div>
+      <footer>
+        <span class="no">#{{ '%02d' % c.n }}</span>
+        <span class="seal" aria-hidden="true">SYNC<br>특급배송</span>
+      </footer>
+    </article>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</body>
+</html>

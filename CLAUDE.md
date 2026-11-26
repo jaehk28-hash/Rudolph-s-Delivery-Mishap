@@ -27,5 +27,6 @@ CLI: `init-db`, `make-qr [--out qr_out]`, `reset-data [--yes]`, `purge-personal 
 - 모든 POST 는 CSRF(폼 `csrf_token`, fetch 는 `X-CSRF-Token`). `next` 는 `/g/숫자?k=토큰` 형식만 허용
 - 참가 등록은 `/signup/email` 에서 @khu.ac.kr 인증 후에만. 인증 코드는 세션(클라이언트에서 읽힘)에 두지 말고 DB 에 해시로. 테스트는 `MAIL_SEND` 로 발송을 가로챔
 - 시간은 `NOW_FN`(config) 으로 주입 → 테스트에서 날짜 변경. 외부 CDN 사용 금지
+- QR: `gift_qr()` 하나로 생성. SVG 는 `omitsize=True`(viewBox) 필수. 관리자 인쇄 화면은 `/admin/qr-sheet`
 - 이미지: `static/img/<이름>.png|webp|jpg|svg` 가 있으면 사용, 없으면 `art.py` SVG. 레퍼런스 이미지·기업 로고는 저장소에 넣지 않는다
 - 확인 없이 git push / force push / 머지 커밋 금지. 커밋은 요청 시에만
