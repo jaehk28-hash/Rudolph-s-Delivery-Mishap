@@ -24,6 +24,7 @@ import art as art_mod
 import db as dbm
 import mailer
 import marquee
+import scenery
 import texts
 from config import KST, default_config, parse_when
 from puzzles import PuzzleBook
@@ -336,6 +337,7 @@ def _ctx():
     return {
         "me": current_user(),
         "texts": texts,
+        "village": scenery.village(),
         "csrf_token": csrf_token,
         "total_gifts": cfg("TOTAL_GIFTS"),
         "ev_state": event_state(),

@@ -32,6 +32,6 @@ CLI: `init-db`, `make-qr [--out qr_out]`, `reset-data [--yes]`, `purge-phones [-
 - 시간은 `NOW_FN`(config) 으로 주입 → 테스트에서 날짜 변경. 외부 CDN 사용 금지
 - QR: `gift_qr()` 하나로 생성. SVG 는 `omitsize=True`(viewBox) 필수. 관리자 인쇄 화면은 `/admin/qr-sheet`
 - 이미지: `static/img/<이름>.png|webp|jpg|svg` 가 있으면 사용, 없으면 `art.py` SVG. 레퍼런스 이미지·기업 로고는 저장소에 넣지 않는다
-- 사이트용 사진: `bg-desktop`·`bg-mobile`(전체 배경), `santa`(메인 화면에만), 각각 webp + jpg
+- 전체 배경은 사진 없이 `scenery.py` 가 그리는 인라인 SVG 마을 (캐릭터 없이 풍경·건물만, 전구는 8초 이상 주기로만 변화)
 - 색은 `static/css/style.css` 의 `:root` 변수로만 정의한다 (인쇄용 `qr-sheet.css` 는 별도)
 - 확인 없이 git push / force push / 머지 커밋 금지. 커밋은 요청 시에만

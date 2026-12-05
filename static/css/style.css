@@ -1,9 +1,16 @@
 /* 루돌프의 배송 사고 — 산타 물류센터의 오배송 사건 접수 */
 :root {
   /* 색은 모두 여기에서만 정의한다 (tests/test_design.py 가 검사) */
-  /* 배경 사진 */
+  /* 배경 일러스트: 하늘 → 산 → 마을 (scenery.py 의 sc-* 클래스) */
   --bg-fallback: #232a52;
-  --bg-overlay: linear-gradient(180deg, rgba(40,34,88,.28) 0%, rgba(40,29,78,.5) 45%, rgba(28,20,56,.82) 100%);
+  --sky-top: #232a52; --sky-mid: #7a4b7c; --sky-horizon: #e6a0a0;
+  --bg-overlay: linear-gradient(180deg, rgba(35,42,82,.08) 0%, rgba(35,42,82,.18) 55%, rgba(35,42,82,.12) 100%);
+  --mount-far: #6b7aa6; --mount-mid: #5a6a96; --mount-near: #4a5a85; --peak-snow: #eef2fb;
+  --hill: #aab6da; --ground: #cdd6ee; --shade: rgba(35,42,82,.25); --drift: #eef2fb;
+  --cabin-wall: #5b3720; --cabin-dark: #3d2414; --window: #ffcf70; --window-halo: rgba(255,207,112,.22);
+  --fir: #274a55; --pine-tree: #1d5444; --trunk: #3d2414;
+  --bulb-gold: #ffd98a; --bulb-red: #ff6b6b; --bulb-green: #7fe0a0;
+  --gift-red: #c93340; --gift-green: #2f7d5a; --gift-gold: #d9a441; --ribbon: #f6ead2;
   --chrome: rgba(35,24,58,.94);            /* 머리글·바닥글 */
   /* 카드: 크리스마스 레드 + 크림 */
   --card: #7d1a1f; --card-top: #8c2026; --card-bottom: #6e1519;
@@ -52,18 +59,36 @@ button { font: inherit; }
 input:not([type=checkbox]):not([type=radio]), button, select, textarea { border-radius: 0; }
 [hidden] { display: none !important; }
 
-/* ---------- 배경: 눈 덮인 마을 사진. 원본이 작아 사진 층에만 약한 블러를 준다 ---------- */
-/* body 의 대체색 위, 눈(z -1) 아래 */
-.bg-photo { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: var(--bg-fallback); }
-.bg-photo::before { content: ""; position: absolute; inset: -8px; filter: blur(2.5px);
-  background: var(--bg-fallback) center / cover no-repeat;
-  background-image: url("../img/bg-desktop.jpg");
-  background-image: image-set(url("../img/bg-desktop.webp") type("image/webp"), url("../img/bg-desktop.jpg") type("image/jpeg")); }
-.bg-photo::after { content: ""; position: absolute; inset: 0; background: var(--bg-overlay); }
-@media (max-width: 600px) and (orientation: portrait) {
-  .bg-photo::before { background-image: url("../img/bg-mobile.jpg");
-    background-image: image-set(url("../img/bg-mobile.webp") type("image/webp"), url("../img/bg-mobile.jpg") type("image/jpeg")); }
+/* ---------- 배경: 직접 그린 눈 덮인 산골 마을 (고정, 눈 효과 z -1 아래) ---------- */
+.bg-scene { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 32%, var(--sky-horizon) 58%, var(--sky-horizon) 100%); }
+.bg-scene::after { content: ""; position: absolute; inset: 0; background: var(--bg-overlay); }
+.village { position: absolute; left: 0; right: 0; bottom: 0; height: clamp(360px, 42vw, 72vh); }
+.village svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.village-narrow { display: none; }
+@media (max-width: 600px) {
+  .village-wide { display: none; }
+  .village-narrow { display: block; height: min(58vh, 460px); }
 }
+.sc-far { fill: var(--mount-far); } .sc-mid { fill: var(--mount-mid); } .sc-near { fill: var(--mount-near); }
+.sc-cap, .sc-snow { fill: var(--peak-snow); } .sc-hill { fill: var(--hill); } .sc-ground { fill: var(--ground); }
+.sc-shade { fill: var(--shade); } .sc-wall { fill: var(--cabin-wall); } .sc-wall-dark { fill: var(--cabin-dark); }
+.sc-window { fill: var(--window); } .sc-halo { fill: var(--window-halo); }
+.sc-frame { stroke: var(--cabin-dark); stroke-width: 2; fill: none; }
+.sc-plank { stroke: var(--cabin-dark); stroke-width: 1.2; fill: none; opacity: .7; }
+.sc-fir { fill: var(--fir); } .sc-pine { fill: var(--pine-tree); } .sc-trunk { fill: var(--trunk); }
+.sc-drift { fill: none; stroke: var(--drift); stroke-width: 5; stroke-linecap: round; }
+.sc-star { fill: var(--bulb-gold); }
+.sc-gift-red { fill: var(--gift-red); } .sc-gift-green { fill: var(--gift-green); } .sc-gift-gold { fill: var(--gift-gold); }
+.sc-ribbon { fill: var(--ribbon); }
+.sc-bulb, .sc-glow { fill: none; stroke-linecap: round; stroke-width: 4.6; }
+.sc-glow { stroke-width: 12; opacity: .26; }
+.sc-gold { stroke: var(--bulb-gold); } .sc-red { stroke: var(--bulb-red); } .sc-green { stroke: var(--bulb-green); }
+/* 전구 두 층이 번갈아 아주 천천히 밝아졌다 어두워진다 (한 방향 8초) */
+.v-lights { animation: village-glow 8s ease-in-out infinite alternate; }
+.v-lights.b { animation-delay: -8s; }
+@keyframes village-glow { from { opacity: 1; } to { opacity: .62; } }
+@media (prefers-reduced-motion: reduce) { .v-lights { animation: none; } }
 .snow { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 
 /* ---------- 레이아웃 ---------- */
@@ -124,8 +149,7 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .form-card form + .spam-notice { margin-top: 12px; }
 
 /* ---------- 메인 ---------- */
-.santa-photo { width: min(100%, 360px); margin: 0 auto 14px; border: 2px solid var(--card-border); background: var(--card); box-shadow: 0 6px 24px var(--shadow); }
-.santa-photo img { display: block; width: 100%; height: min(48vh, 440px); object-fit: cover; object-position: 50% 28%; }
+.wrap > .eligibility { margin: 0 0 14px; }
 .alert-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; margin-bottom: 14px;
   color: var(--text); font-size: .95rem; text-shadow: 0 1px 2px var(--shadow-strong);
   background: repeating-linear-gradient(-45deg, var(--danger) 0 16px, var(--card) 16px 32px); border: 2px solid var(--card-border); }
@@ -249,7 +273,7 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .hint { text-align: center; font-weight: 700; color: var(--accent-glow); animation: blink 1.6s steps(2) infinite; }
 .claim-form { max-width: 420px; margin: 12px auto 0; text-align: center; }
 .stage-tree .label { text-align: center; }
-/* 사진 위에 바로 놓이던 글자와 트리는 카드 안으로 */
+/* 배경 위에 바로 놓이는 글자와 트리는 카드 안에 */
 .stage-tree, .tree-wrap { background: var(--card-bg); border: 2px solid var(--card-border); box-shadow: 0 6px 24px var(--shadow); }
 .stage-tree { padding: 14px 10px 4px; margin-bottom: 14px; }
 

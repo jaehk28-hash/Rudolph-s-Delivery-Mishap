@@ -1,7 +1,8 @@
-"""사진 배경과 색 변수."""
+"""일러스트 배경과 색 변수."""
 import os
 import re
 
+import scenery
 from helpers import ROOT
 
 CSS = open(os.path.join(ROOT, "static", "css", "style.css"), encoding="utf-8").read()
@@ -32,12 +33,20 @@ def test_colors_only_in_root():
     assert set(re.findall(r"var\((--[\w-]+)", CSS)) <= set(re.findall(r"(--[\w-]+):", CSS))
 
 
-def test_photos(client, user):
-    for name in ("bg-desktop", "bg-mobile", "santa"):
-        for ext in ("webp", "jpg"):
-            assert os.path.getsize(os.path.join(ROOT, "static", "img", f"{name}.{ext}")) <= 300 * 1024
-            assert client.get(f"/static/img/{name}.{ext}").status_code == 200
-    home = client.get("/").get_data(as_text=True)
-    assert 'alt="선글라스를 낀 산타"' in home and 'class="bg-photo"' in home
-    for path in ("/login", "/signup/email", "/bundle", "/leaderboard"):
-        assert "img/santa" not in user.get(path, follow_redirects=True).get_data(as_text=True), path
+def test_background_is_drawn_not_photo(client, user):
+    assert not os.path.exists(os.path.join(ROOT, "static", "img"))
+    assert not re.search(r"url\(|image-set", CSS)
+    for path in ("/", "/login", "/bundle", "/leaderboard"):
+        page = user.get(path, follow_redirects=True).get_data(as_text=True)
+        assert 'class="bg-scene"' in page and "village-wide" in page and "village-narrow" in page, path
+        assert "<img" not in page and "<picture" not in page and 'rel="preload"' not in page, path
+
+
+def test_village_svg_is_light_and_themed():
+    svg = str(scenery.village())
+    assert len(svg.encode()) < 45 * 1024
+    assert not re.search(r"#[0-9a-fA-F]{3}|fill=|stroke=|<image|href", svg)  # 색은 CSS 변수로만
+    used = {c for cls in re.findall(r'class="([^"]+)"', svg) for c in cls.split() if c.startswith("sc-")}
+    assert all(f".{c}" in CSS for c in used)
+    narrow = svg.split('village-narrow')[1]
+    assert narrow.count('class="sc-wall"') < svg.split('village-narrow')[0].count('class="sc-wall"')
