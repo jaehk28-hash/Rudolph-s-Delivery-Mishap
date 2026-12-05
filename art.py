@@ -295,37 +295,6 @@ def tree():
     return _svg("0 0 400 600", "".join(parts))
 
 
-def bg_village():
-    random.seed(11)
-    stars = "".join(
-        f'<circle cx="{random.randint(0, 400)}" cy="{random.randint(0, 420)}" r="{random.choice((.8, 1, 1.4, 1.8))}" fill="#fff" opacity="{random.choice((.5, .7, .9))}"/>'
-        for _ in range(70)
-    )
-    houses = ""
-    for i, (x, w, h, c) in enumerate([(-10, 90, 80, "#1b2347"), (70, 70, 110, "#202a55"), (150, 100, 70, "#1b2347"), (240, 80, 100, "#222d5a"), (318, 100, 84, "#1b2347")]):
-        base = 640
-        houses += f'<rect x="{x}" y="{base - h}" width="{w}" height="{h + 160}" fill="{c}"/>'
-        houses += f'<polygon points="{x - 6},{base - h} {x + w / 2},{base - h - 34} {x + w + 6},{base - h}" fill="#e9eefc" opacity=".9"/>'
-        for wx in range(int(x) + 12, int(x + w) - 14, 28):
-            for wy in range(int(base - h) + 14, base - 16, 32):
-                if random.random() > .35:
-                    houses += f'<rect x="{wx}" y="{wy}" width="14" height="16" rx="2" fill="#ffb347" opacity="{random.choice((.75, .95))}"/>'
-    lamps = "".join(
-        f'<rect x="{x}" y="590" width="4" height="70" fill="#0a1020"/><circle cx="{x + 2}" cy="586" r="16" fill="#ffd27a" opacity=".25"/><circle cx="{x + 2}" cy="586" r="6" fill="#ffe3a3"/>'
-        for x in (36, 190, 352)
-    )
-    body = (
-        '<defs><linearGradient id="vg-sky" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" stop-color="#0a1020"/><stop offset=".55" stop-color="#13214a"/><stop offset=".85" stop-color="#3b2d6b"/><stop offset="1" stop-color="#6a4a8c"/></linearGradient></defs>'
-        '<rect width="400" height="800" fill="url(#vg-sky)"/>' + stars
-        + '<circle cx="320" cy="90" r="26" fill="#fff6d8" opacity=".95"/><circle cx="320" cy="90" r="46" fill="#fff6d8" opacity=".12"/>'
-        + '<path d="M0 560 Q100 500 200 548 T400 520 V800 H0Z" fill="#2a2255"/>'
-        + houses + lamps
-        + '<path d="M0 650 Q120 620 220 646 T400 636 V800 H0Z" fill="#e9eefc"/><path d="M0 700 Q160 676 400 706 V800 H0Z" fill="#cfd8f0"/>'
-    )
-    return _svg("0 0 400 800", body, 'preserveAspectRatio="xMidYMax slice"')
-
-
 PLACEHOLDERS = {
     "rudolph_panic": lambda: rudolph("panic"),
     "rudolph_grumpy": lambda: rudolph("grumpy"),
@@ -338,7 +307,6 @@ PLACEHOLDERS = {
     "computer": computer,
     "icon_lock": icon_lock,
     "icon_key": icon_key,
-    "bg_village": bg_village,
     "santa_tired": santa_tired,
     "santa_crash": santa_crash,
     "santa_shush": santa_shush,

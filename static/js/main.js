@@ -14,6 +14,7 @@
   if (!canvas || !canvas.getContext) return;
   var ctx = canvas.getContext("2d");
   var motion = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  var color = getComputedStyle(canvas).getPropertyValue("--snow").trim() || "white";
   var flakes = [], width = 0, height = 0, frame = null, last = 0;
 
   function flake(y) {
@@ -36,7 +37,7 @@
     var dt = last ? Math.min((time - last) / 1000, 0.05) : 0;
     last = time;
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = color;
     for (var i = 0; i < flakes.length; i++) {
       var f = flakes[i];
       f.y += f.speed * dt;
