@@ -110,7 +110,7 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .table th, .table td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.12); text-align: left; }
 .table.small th, .table.small td { padding: 6px 8px; font-size: .85rem; }
 .prize th { width: 28%; color: var(--gold-glow); white-space: nowrap; } .prize td { font-weight: 800; font-size: 1.05rem; word-break: keep-all; }
-.prize .sum th, .prize .sum td { border-top: 2px solid var(--gold); }
+.prize tr:last-child th, .prize tr:last-child td { border-bottom: 0; }
 .perk { margin: 12px 0 0; word-break: keep-all; padding: 10px 12px; background: rgba(246,198,103,.14); }
 .rank-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
 .rank-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(0,0,0,.2); }

@@ -100,7 +100,7 @@ def test_security_headers_and_pages(client):
     assert "script-src 'self'" in r.headers["Content-Security-Policy"] and r.headers["X-Content-Type-Options"] == "nosniff"
     body = r.get_data(as_text=True)
     assert "[긴급]" in body and "전정대 일대 선물 8개 분실" in body and "루돌프의 배송 완료를 도와주세요!" in body
-    assert "100,000원" in body and "아센 이용권 30분" in body and "1시간" not in body and "khu_computer@khu.ac.kr" in body
+    assert "합계" not in body and "100,000원" not in body and "배달의민족 상품권 30,000원권" in body and "아센 이용권 30분" in body and "1시간" not in body and "khu_computer@khu.ac.kr" in body
     assert "<script>alert" not in body
 
 
