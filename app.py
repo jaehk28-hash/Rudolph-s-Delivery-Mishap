@@ -233,6 +233,40 @@ def lock_wait(db, uid, n):
     return 0
 
 
+# ------------------------------------------------------------------ 객관식 오답 제한
+# 별도 카운터 없이 attempts 의 오답을 '퀴즈의 하루' 범위로 센다. 날짜가 바뀌면 자연히 0 이 된다.
+def is_limited(puzzle):
+    return puzzle["type"] in ("choice", "multi")
+
+
+def quiz_day():
+    """지금이 속한 '퀴즈의 하루' [시작, 다음 초기화). 서버 시각, KST."""
+    shift = timedelta(hours=cfg("QUIZ_RULE")["reset_hour"])
+    start = (now().astimezone(KST) - shift).replace(hour=0, minute=0, second=0, microsecond=0) + shift
+    return start, start + timedelta(days=1)
+
+
+def wrong_today(db, uid, n):
+    start, end = quiz_day()
+    return db.execute("SELECT COUNT(*) FROM attempts WHERE user_id=? AND gift_id=? AND ok=0 AND ts>=? AND ts<?",
+                      (uid, n, to_ms(start), to_ms(end))).fetchone()[0]
+
+
+def day_locked(db, uid, n):
+    return wrong_today(db, uid, n) >= cfg("QUIZ_RULE")["max_wrong"]
+
+
+def until_reset():
+    """다음 초기화까지 남은 시간. 예) '7시간 12분' (분 단위 올림)."""
+    hours, minutes = divmod(math.ceil((quiz_day()[1] - now()).total_seconds() / 60), 60)
+    return " ".join(p for p in (f"{hours}시간" if hours else "", f"{minutes}분" if minutes else "") if p)
+
+
+def quiz_text(template, **kw):
+    rule = cfg("QUIZ_RULE")
+    return template.format(max=rule["max_wrong"], hour=rule["reset_hour"], **kw)
+
+
 def load_gift(n):
     """번호 + 토큰(k)이 맞는 선물만 반환, 아니면 404."""
     if not 1 <= n <= cfg("TOTAL_GIFTS"):
@@ -306,6 +340,7 @@ def _ctx():
         "total_gifts": cfg("TOTAL_GIFTS"),
         "ev_state": event_state(),
         "ev_period": fmt_period(cfg("EVENT_START_DT"), cfg("EVENT_END_DT")),
+        "quiz_rule_summary": quiz_text(texts.QUIZ_RULE_SUMMARY),
         "needs_phone": needs_phone(current_user()),
         "phone_next": safe_next(request.full_path),
         "prizes": cfg("PRIZES"),
@@ -640,9 +675,15 @@ def gift(n):
     book = current_app.config["PUZZLE_BOOK"]
     puzzle = book.public(book.for_gift(n))
     start = cfg("EVENT_START_DT")
+    unlocked, quiz = unlock_valid(db, user["id"], n), None
+    if is_limited(puzzle):
+        locked = not unlocked and day_locked(db, user["id"], n)
+        quiz = {"warning": quiz_text(texts.QUIZ_WARNING), "locked": locked,
+                "message": quiz_text(texts.QUIZ_LOCKED_AGAIN) if locked else "",
+                "remain": until_reset() if locked else ""}
     return render_template(
-        "gift.html", n=n, token=row["token"], puzzle=puzzle,
-        unlocked=unlock_valid(db, user["id"], n), wait=lock_wait(db, user["id"], n),
+        "gift.html", n=n, token=row["token"], puzzle=puzzle, quiz=quiz,
+        unlocked=unlocked, wait=0 if quiz else lock_wait(db, user["id"], n),
         waybill=f"{start.year}-{start:%m%d}-{n:02d}", today_str=f"{now():%Y-%m-%d}",
         intro=[ln.format(n=f"{n:02d}") for ln in texts.INTRO_LINES],
     )
@@ -657,22 +698,46 @@ def solve(n):
     db = get_db()
     state = gift_state(db, user, n)
     if state != "open":
-        return jsonify(ok=False, state=state, message="지금은 회수할 수 없는 선물이에요."), 409
+        message = texts.ENDED_MESSAGE if state == "after" else "지금은 회수할 수 없는 선물이에요."
+        return jsonify(ok=False, state=state, message=message), 409
     if not rate_ok("solve", user["id"]):
         return jsonify(ok=False, locked=True, retry_after=60, message=texts.LOCKED_MESSAGE), 429
-    wait = lock_wait(db, user["id"], n)
-    if wait:
-        return jsonify(ok=False, locked=True, retry_after=wait, message=texts.LOCKED_MESSAGE), 429
     book = current_app.config["PUZZLE_BOOK"]
     puzzle = book.for_gift(n)
+    limited = is_limited(puzzle)
+    if not limited:  # 주관식: 3번 틀릴 때마다 60초 대기
+        wait = lock_wait(db, user["id"], n)
+        if wait:
+            return jsonify(ok=False, locked=True, retry_after=wait, message=texts.LOCKED_MESSAGE), 429
     data = request.get_json(silent=True) or {}
     submitted = data.get("answers") if puzzle["type"] == "multi" else data.get("answer")
     correct = book.check(puzzle, submitted)
-    t = now_ms()
-    db.execute("INSERT INTO attempts(user_id, gift_id, ts, ok) VALUES (?,?,?,?)", (user["id"], n, t, 1 if correct else 0))
+    # 잠금 확인과 기록을 한 트랜잭션에서: 동시에 여러 번 제출해도 한도를 넘지 못한다
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        rejected = limited and day_locked(db, user["id"], n)
+        if not rejected:
+            t = now_ms()
+            db.execute("INSERT INTO attempts(user_id, gift_id, ts, ok) VALUES (?,?,?,?)",
+                       (user["id"], n, t, 1 if correct else 0))
+            if correct:
+                db.execute("INSERT OR REPLACE INTO unlocks(user_id, gift_id, unlocked_ms) VALUES (?,?,?)",
+                           (user["id"], n, t))
+        wrong = wrong_today(db, user["id"], n) if limited else 0
+        db.execute("COMMIT")
+    except Exception:
+        db.execute("ROLLBACK")
+        raise
+    if rejected:  # 정답이든 오답이든 받지 않는다
+        return jsonify(ok=False, day_locked=True, message=quiz_text(texts.QUIZ_LOCKED_AGAIN),
+                       remain=until_reset()), 403
     if correct:
-        db.execute("INSERT OR REPLACE INTO unlocks(user_id, gift_id, unlocked_ms) VALUES (?,?,?)", (user["id"], n, t))
         return jsonify(ok=True, message=texts.UNLOCKED_MESSAGE)
+    if limited:
+        left = cfg("QUIZ_RULE")["max_wrong"] - wrong
+        if left > 0:
+            return jsonify(ok=False, remaining=left, message=quiz_text(texts.QUIZ_WRONG_LEFT, left=left))
+        return jsonify(ok=False, day_locked=True, message=quiz_text(texts.QUIZ_LOCKED_NOW), remain=until_reset())
     wait = lock_wait(db, user["id"], n)
     return jsonify(ok=False, locked=bool(wait), retry_after=wait,
                    message=texts.LOCKED_MESSAGE if wait else texts.WRONG_MESSAGE)

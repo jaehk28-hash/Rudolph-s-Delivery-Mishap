@@ -5,6 +5,7 @@
 <section class="card form-card">
   <p class="mono label">대원 등록 · AGENT REGISTRATION</p>
   <h1>참가 등록</h1>
+  <p class="eligibility">🎓 {{ texts.ELIGIBILITY }}</p>
   {% if nxt %}<p class="notice">스캔한 선물이 기다리고 있어요! 등록하면 바로 돌아가요. 🎁</p>{% endif %}
   <p class="small">✅ 인증된 메일: <b>{{ email }}</b> · <a href="{{ url_for('main.verify_email', change=1, next=nxt) }}">변경</a></p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}

@@ -28,7 +28,20 @@ LATE_LINES = ["이 선물은 다른 대원이 이미 회수했습니다.", "다�
 BEFORE_TITLE = "⏳ 아직 시작 전이에요"
 BEFORE_LINES = ["행사는 {start}에 시작됩니다.", "조금만 기다려 주세요!"]
 AFTER_TITLE = "배송 완료!"
-AFTER_LINES = ["여러분 덕분에 종강 선물이 무사히 도착했습니다."]
+ENDED_MESSAGE = "이벤트가 종료되었어요"
+AFTER_LINES = [ENDED_MESSAGE + ".", "여러분 덕분에 종강 선물이 무사히 도착했습니다."]
+
+ELIGIBILITY = "행사 참여 대상: 컴퓨터공학부 학생만 참여할 수 있어요."
+SPAM_NOTICE = "인증 메일이 오지 않는다면 스팸메일함을 확인해주세요."
+
+# 객관식 오답 제한. {max}/{left} 횟수, {hour} 초기화 시각 (config QUIZ_RULE)
+QUIZ_WARNING = ("⚠️ 객관식 퀴즈는 {max}번 틀리면 그날은 더 도전할 수 없어요. "
+                "다음 날 {hour}시부터 다시 시도할 수 있으니 신중하게 풀어주세요.")
+QUIZ_WRONG_LEFT = "틀렸어요. 기회가 {left}번 남았어요."
+QUIZ_LOCKED_NOW = "오늘은 더 도전할 수 없어요. 내일 {hour}시부터 다시 시도할 수 있어요."
+QUIZ_LOCKED_AGAIN = "내일 {hour}시부터 다시 시도할 수 있어요"
+QUIZ_REMAIN = "해제까지 남은 시간: "
+QUIZ_RULE_SUMMARY = "퀴즈별로 하루 {max}번 틀리면 그날은 잠김 · 다음 날 {hour}시부터 재도전"
 NOT_FOUND_TITLE = "쿵! 길을 잘못 들었어요"
 NOT_FOUND_LINES = ["찾으시는 페이지(또는 QR)가 없어요.", "QR 주소가 훼손되지 않았는지 확인해 주세요."]
 

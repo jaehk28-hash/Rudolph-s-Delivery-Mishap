@@ -85,6 +85,11 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .phone-warn { padding: 8px 12px; font-weight: 800; color: #fff; background: rgba(214,40,57,.35); border: 2px solid var(--red); border-left-width: 6px; }
 .phone-notice { border: 1px solid var(--gold); background: rgba(19,33,74,.95); font-weight: 700; word-break: keep-all; }
 
+.eligibility, .spam-notice, .quiz-warning { word-break: keep-all; font-weight: 800; padding: 10px 12px; border: 2px solid var(--gold); border-left-width: 6px; }
+.eligibility { background: var(--night-600); color: var(--gold-glow); }
+.spam-notice { background: rgba(246,198,103,.15); }
+.form-card form + .spam-notice { margin-top: 12px; }
+
 /* ---------- 메인 ---------- */
 .alert-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; margin-bottom: 14px;
   color: #fff; font-size: .95rem;
@@ -225,6 +230,10 @@ label.check input { width: 22px; height: 22px; margin-top: 3px; accent-color: va
 .choice { display: block; font-weight: 700; }
 .choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .choice span { display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 6px 10px; border: 2px solid #8d7a5a; background: #fffdf6; cursor: pointer; text-align: center; }
+.choice input:disabled + span, .paper .btn:disabled { cursor: not-allowed; opacity: .45; }
+.quiz-warning { font-size: .9rem; border-color: var(--red); background: #fffaf0; color: var(--red-dark); }
+.day-lock { margin: 0 0 12px; padding: 12px; background: var(--red-dark); color: #fff; font-weight: 800; text-align: center; word-break: keep-all; }
+.day-lock p { margin: 0; } .day-lock p + p { margin-top: 4px; font-weight: 400; }
 .choice input:checked + span { background: var(--red); border-color: var(--red-dark); color: #fff; }
 .choice input:focus-visible + span { outline: 3px solid var(--night-700); outline-offset: 2px; }
 .feedback { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px; background: rgba(0,0,0,.06); font-weight: 800; }

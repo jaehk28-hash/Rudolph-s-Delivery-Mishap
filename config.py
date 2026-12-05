@@ -57,6 +57,8 @@ def default_config():
         "PRIZES": [30000, 20000, 20000, 10000, 10000, 10000],
         "MONSTER_MIN_GIFTS": 3,  # 추가 혜택(몬스터 에너지) 대상 회수 개수
         "MONSTER_LIMIT": 70,  # 준비 수량. 넘어도 차단하지 않고 관리자 화면에 표시만 한다
+        # 객관식(choice, multi) 오답 제한: 퀴즈(선물)별 하루 max_wrong 번, 매일 reset_hour 시(KST)에 초기화
+        "QUIZ_RULE": {"max_wrong": 2, "reset_hour": 0},
         "UNLOCK_VALID_SEC": 30 * 60,
         "LOCK_AFTER_WRONG": 3,
         "LOCK_SECONDS": 60,

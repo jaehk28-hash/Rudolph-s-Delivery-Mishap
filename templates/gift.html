@@ -7,11 +7,12 @@
   data-ptype="{{ puzzle.type }}"
   data-unlocked="{{ 1 if unlocked else 0 }}"
   data-wait="{{ wait }}"
+  data-day-locked="{{ 1 if quiz and quiz.locked else 0 }}"
   data-wrong-msg="{{ texts.WRONG_MESSAGE }}"
   data-locked-msg="{{ texts.LOCKED_MESSAGE }}">
 
   {# ---------- 1. 인트로: 사건 접수 ---------- #}
-  <div class="stage stage-intro" data-stage="intro">
+  <div class="stage stage-intro" data-stage="intro"{{ ' hidden' if quiz and quiz.locked }}>
     <div class="mugshot-scene">
       <div class="height-lines mono" aria-hidden="true"><i>180</i><i>170</i><i>160</i><i>150</i></div>
       <div class="mugshot-char">{{ art('rudolph_mugshot', '', '머그샷 보드를 든 루돌프') }}</div>
@@ -52,12 +53,20 @@
   </div>
 
   {# ---------- 3. 퍼즐: 사건 서류 ---------- #}
-  <div class="stage stage-puzzle" data-stage="puzzle" hidden>
+  {% set off = ' disabled' if quiz and quiz.locked else '' %}
+  <div class="stage stage-puzzle" data-stage="puzzle"{{ '' if off else ' hidden' }}>
     <article class="paper" id="paper">
       <header class="paper-head mono">
         <span>사건 서류 · CASE NO. {{ '%02d' % n }}</span>
         <span class="level lv-{{ puzzle.level }}">난이도 {{ puzzle.level }}</span>
       </header>
+      {% if quiz %}
+      <p class="quiz-warning">{{ quiz.warning }}</p>
+      <div class="day-lock" id="day-lock" role="alert"{{ '' if quiz.locked else ' hidden' }}>
+        <p id="day-lock-msg">{{ quiz.message }}</p>
+        <p>{{ texts.QUIZ_REMAIN }}<b id="day-lock-remain">{{ quiz.remain }}</b></p>
+      </div>
+      {% endif %}
       <p class="question">{{ puzzle.question }}</p>
       {% if puzzle.table %}<pre class="mono code-table">{{ puzzle.table|join('\n') }}</pre>{% endif %}
       <form id="solve-form" autocomplete="off">
@@ -67,17 +76,17 @@
         {% elif puzzle.type == 'choice' %}
           <div class="choices">
             {% for c in puzzle.choices %}
-            <label class="choice"><input type="radio" name="answer" value="{{ c }}" required><span>{{ c }}</span></label>
+            <label class="choice"><input type="radio" name="answer" value="{{ c }}" required{{ off }}><span>{{ c }}</span></label>
             {% endfor %}
           </div>
         {% else %}
           <div class="choices multi">
             {% for c in puzzle.choices %}
-            <label class="choice"><input type="checkbox" name="answers" value="{{ c }}"><span>{{ c }}</span></label>
+            <label class="choice"><input type="checkbox" name="answers" value="{{ c }}"{{ off }}><span>{{ c }}</span></label>
             {% endfor %}
           </div>
         {% endif %}
-        <button class="btn" id="submit-btn" type="submit">제출</button>
+        <button class="btn" id="submit-btn" type="submit"{{ off }}>제출</button>
       </form>
       <div class="feedback" id="feedback" aria-live="polite" hidden>
         <span class="reaction">{{ art('rudolph_panic', '', '이를 악문 루돌프') }}</span>

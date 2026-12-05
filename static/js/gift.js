@@ -46,8 +46,10 @@
     if (!reduce) scene.classList.add("drop-in");
   });
 
-  // 이미 풀어 둔 자물쇠(유효 30분)면 곧바로 회수 화면
-  if (root.getAttribute("data-unlocked") === "1") {
+  // 오늘 잠긴 퀴즈면 곧바로 안내가 있는 퀴즈 화면, 이미 풀어 둔 자물쇠(유효 30분)면 회수 화면
+  if (root.getAttribute("data-day-locked") === "1") {
+    show("puzzle");
+  } else if (root.getAttribute("data-unlocked") === "1") {
     show("tree"); setOpen();
   } else {
     typeIn();
@@ -89,6 +91,17 @@
     }
     tick(); cdTimer = setInterval(tick, 1000);
   }
+  // 객관식 하루 잠금 (판정은 서버, 여기서는 표시만)
+  function lockForToday(text, remain) {
+    [].forEach.call(form.elements, function (el) { el.disabled = true; });
+    feedback.hidden = true;
+    var box = document.getElementById("day-lock");
+    document.getElementById("day-lock-msg").textContent = text;
+    document.getElementById("day-lock-remain").textContent = remain;
+    box.hidden = false;
+    box.scrollIntoView({ block: "center" });
+  }
+
   var wait = parseInt(root.getAttribute("data-wait") || "0", 10);
   if (wait > 0) countdown(wait);
 
@@ -116,6 +129,7 @@
         var d = o.d;
         if (d.ok) { unlocked(); return; }
         if (d.state && d.state !== "open") { location.reload(); return; }
+        if (d.day_locked) { lockForToday(d.message, d.remain); return; }
         if (d.retry_after) { countdown(d.retry_after); return; }
         submitBtn.disabled = false;
         say(d.message || root.getAttribute("data-wrong-msg"), true);

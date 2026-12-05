@@ -24,6 +24,7 @@ CLI: `init-db`, `make-qr [--out qr_out]`, `reset-data [--yes]`, `purge-phones [-
 ## 지켜야 할 규칙
 - 퍼즐 정답을 HTML/JS/JSON 응답/정적 파일로 내보내지 않는다 (`PuzzleBook.public()` 만 클라이언트로). 테스트가 검사함
 - 회수는 `claim_tx` 의 `BEGIN IMMEDIATE` 트랜잭션 안에서만. 퍼즐 unlock(30분) 없이는 회수 불가
+- 객관식(choice·multi)은 선물별로 하루 2번 틀리면 KST 0시까지 잠금 (`QUIZ_RULE`). `attempts` 의 오답을 날짜 범위로 세고, 확인과 기록은 `BEGIN IMMEDIATE` 안에서. 주관식은 3번마다 60초 대기
 - 모든 POST 는 CSRF(폼 `csrf_token`, fetch 는 `X-CSRF-Token`). `next` 는 `/g/숫자?k=토큰` 형식만 허용
 - 참가 등록은 `/signup/email` 에서 @khu.ac.kr 인증 후에만. 인증 코드는 세션(클라이언트에서 읽힘)에 두지 말고 DB 에 해시로. 테스트는 `MAIL_SEND` 로 발송을 가로챔
 - 전화번호는 로그·공개 화면에 남기지 않는다. 관리자 화면·CSV 는 `mask_phone`, 전체 번호는 `/admin/contacts` 에서만

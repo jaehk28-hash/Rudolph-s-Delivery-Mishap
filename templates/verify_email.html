@@ -4,11 +4,12 @@
 <section class="card form-card">
   <p class="mono label">신원 확인 · AGENT VERIFICATION</p>
   <h1>경희대 메일 인증</h1>
+  <p class="eligibility">🎓 {{ texts.ELIGIBILITY }}</p>
   {% if nxt %}<p class="notice">스캔한 선물이 기다리고 있어요! 등록하면 바로 돌아가요. 🎁</p>{% endif %}
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   {% if pending %}
-  <p><b>{{ pending }}</b> 로 6자리 인증 코드를 보냈어요. {{ code_minutes }}분 안에 입력해 주세요.<br>
-    <small class="muted">메일이 안 보이면 스팸함도 확인해 주세요.</small></p>
+  <p><b>{{ pending }}</b> 로 6자리 인증 코드를 보냈어요. {{ code_minutes }}분 안에 입력해 주세요.</p>
+  <p class="spam-notice">📮 {{ texts.SPAM_NOTICE }}</p>
   <form method="post" action="{{ url_for('main.verify_code') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ nxt or '' }}">
@@ -23,6 +24,7 @@
     <input type="hidden" name="email" value="{{ pending }}">
     <button class="linklike" type="submit">코드 다시 받기</button>
   </form>
+  <p class="spam-notice">📮 {{ texts.SPAM_NOTICE }}</p>
   <p class="small center"><a href="{{ url_for('main.verify_email', change=1, next=nxt) }}">다른 메일 주소 입력하기</a></p>
   {% else %}
   <form method="post" action="{{ url_for('main.verify_email') }}">
