@@ -1,0 +1,10 @@
+{# 전화번호 입력칸 + 경고/수집 목적 안내. 하이픈 정리는 static/js/main.js #}
+{% macro phone_field(value) %}
+<div class="field">
+  <label>전화번호 <small>(비공개 · 숫자 10~11자리)</small>
+    <input type="tel" name="phone" value="{{ value }}" required inputmode="numeric" maxlength="13" placeholder="01012345678" autocomplete="tel-national" data-phone>
+  </label>
+  <p class="phone-warn">⚠️ {{ texts.PHONE_WARNING }}</p>
+  <p class="small muted">{{ texts.PHONE_PURPOSE }}</p>
+</div>
+{% endmacro %}

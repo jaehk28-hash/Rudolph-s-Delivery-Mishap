@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_phone.html" import phone_field with context %}
+{% block title %}전화번호 입력{% endblock %}
+{% block content %}
+<section class="card form-card">
+  <p class="mono label">대원 정보 보완 · AGENT UPDATE</p>
+  <h1>전화번호를 입력해 주세요</h1>
+  <p>상품을 전달하려면 전화번호가 필요해요. 한 번만 입력하면 돼요.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('main.phone') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ nxt or '' }}">
+    {{ phone_field(phone) }}
+    <label class="check"><input type="checkbox" name="consent" required>
+      <span><b>개인정보 수집·이용 동의</b><br><small>{{ texts.CONSENT_TEXT }}</small></span>
+    </label>
+    <button class="btn" type="submit">저장하기</button>
+  </form>
+  <p class="small center"><a href="{{ nxt or url_for('main.index') }}">나중에 입력하기</a></p>
+</section>
+{% endblock %}

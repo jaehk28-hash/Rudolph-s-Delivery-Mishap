@@ -36,6 +36,7 @@ NEXT_RE = re.compile(r"^/g/\d{1,3}\?k=[A-Za-z0-9_-]{1,64}$")
 # "+" 별칭은 한 사람이 여러 계정을 만들 수 있어 허용하지 않는다
 EMAIL_RE = re.compile(r"^[a-z0-9._-]{1,64}@khu\.ac\.kr$")
 CODE_RE = re.compile(r"^[0-9]{6}$")
+PHONE_RE = re.compile(r"010[0-9]{7,8}")
 WEEKDAYS = "월화수목금토일"
 HOME_TOP_N = 3  # 메인 화면 순위 미리보기 인원
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -75,6 +76,41 @@ def event_state(dt=None):
 
 def fmt_date(dt):
     return f"{dt.year}년 {dt.month}월 {dt.day}일({WEEKDAYS[dt.weekday()]})"
+
+
+def fmt_day_time(dt):
+    return f"{dt.month:02d}월 {dt.day:02d}일({WEEKDAYS[dt.weekday()]}) {dt:%H:%M}"
+
+
+def fmt_when(dt):
+    return f"{dt.year}년 {fmt_day_time(dt)}"
+
+
+def fmt_period(start, end):
+    """end 는 배타적 상한. 자정이면(날짜만 설정) 전날 23:59 까지로 표시한다."""
+    if (end.hour, end.minute, end.second) == (0, 0, 0):
+        end -= timedelta(minutes=1)
+    return f"{fmt_when(start)} - {fmt_day_time(end)}"
+
+
+# ------------------------------------------------------------------ 전화번호 (로그에 남기지 않는다)
+def normalize_phone(raw):
+    """하이픈·공백을 정리해 숫자만 돌려준다. 010 휴대전화 형식이 아니면 None."""
+    digits = re.sub(r"[\s-]", "", raw or "")
+    return digits if PHONE_RE.fullmatch(digits) else None
+
+
+def format_phone(p):
+    return f"{p[:3]}-{p[3:-4]}-{p[-4:]}" if p else ""
+
+
+def mask_phone(p):
+    return f"{p[:3]}-****-{p[-4:]}" if p else ""
+
+
+def needs_phone(user):
+    """전화번호 도입 전에 가입한 사용자. 행사가 끝나면 더 받지 않는다."""
+    return bool(user) and not user["phone"] and event_state() != "after"
 
 
 def day_bounds_ms(dt):
@@ -146,7 +182,7 @@ def ranking(db, include_zero=False):
     1개 이상 회수해야 순위가 생긴다. 쿼리 한 번으로 계산하며 캐시하지 않는다."""
     join = "LEFT JOIN" if include_zero else "JOIN"
     rows = db.execute(
-        f"""SELECT u.id, u.nickname, u.real_name, u.student_id, u.email, u.pc_voucher,
+        f"""SELECT u.id, u.nickname, u.real_name, u.student_id, u.email, u.pc_voucher, u.phone, u.double_major,
                    COUNT(c.id) AS cnt, MAX(c.claimed_ms) AS last_ms, MAX(c.id) AS last_id
             FROM users u {join} claims c ON c.user_id = u.id AND c.gift_id <= ?
             GROUP BY u.id
@@ -269,9 +305,9 @@ def _ctx():
         "csrf_token": csrf_token,
         "total_gifts": cfg("TOTAL_GIFTS"),
         "ev_state": event_state(),
-        "fmt_date": fmt_date,
-        "ev_start": cfg("EVENT_START_DT"),
-        "ev_last": cfg("EVENT_END_DT") - timedelta(seconds=1),
+        "ev_period": fmt_period(cfg("EVENT_START_DT"), cfg("EVENT_END_DT")),
+        "needs_phone": needs_phone(current_user()),
+        "phone_next": safe_next(request.full_path),
         "prizes": cfg("PRIZES"),
     }
 
@@ -318,7 +354,8 @@ def index():
     total_days = (last.date() - start.date()).days + 1
     es = event_state()
     if es == "before":
-        status = f"D-{(start.date() - today).days}"
+        days = (start.date() - today).days
+        status = f"D-{days}" if days > 0 else f"D-DAY · {start:%H:%M} 시작"
     elif es == "during":
         status = f"진행 {(today - start.date()).days + 1}일차 / {total_days}일"
     else:
@@ -475,7 +512,9 @@ def signup():
     if not email:
         return redirect(url_for("main.verify_email", next=nxt))
     if request.method == "POST":
-        form = {k: request.form.get(k, "").strip() for k in ("nickname", "real_name", "student_id")}
+        form = {k: request.form.get(k, "").strip() for k in ("nickname", "real_name", "student_id", "phone")}
+        form["double_major"] = request.form.get("double_major") == "on"
+        phone = normalize_phone(form["phone"])
         pw = request.form.get("password", "")
         consent = request.form.get("consent") == "on"
         if not rate_ok("signup", client_ip()):
@@ -486,6 +525,8 @@ def signup():
             error = "이름을 입력해 주세요. (20자 이내)"
         elif not SID_RE.match(form["student_id"]):
             error = "학번은 숫자 8~10자리로 입력해 주세요."
+        elif not phone:
+            error = texts.PHONE_ERROR
         elif len(pw) < 6 or len(pw) > 128:
             error = "비밀번호는 6자 이상이어야 해요."
         elif not consent:
@@ -494,10 +535,10 @@ def signup():
             db = get_db()
             try:
                 cur = db.execute(
-                    "INSERT INTO users(nickname, nickname_lower, real_name, student_id, email, pw_hash, created_ms) "
-                    "VALUES (?,?,?,?,?,?,?)",
+                    "INSERT INTO users(nickname, nickname_lower, real_name, student_id, email, pw_hash, created_ms, "
+                    "phone, double_major) VALUES (?,?,?,?,?,?,?,?,?)",
                     (form["nickname"], form["nickname"].lower(), form["real_name"], form["student_id"], email,
-                     generate_password_hash(pw, method=cfg("HASH_METHOD")), now_ms()),
+                     generate_password_hash(pw, method=cfg("HASH_METHOD")), now_ms(), phone, int(form["double_major"])),
                 )
             except Exception as ex:  # sqlite3.IntegrityError
                 msg = str(ex)
@@ -529,9 +570,34 @@ def login():
             ok = bool(user) and check_password_hash(user["pw_hash"], pw)
             if ok:
                 _login(user)
+                if needs_phone(user):
+                    return redirect(url_for("main.phone", next=nxt))
                 return redirect(nxt or url_for("main.index"))
             error = "닉네임 또는 비밀번호가 맞지 않아요."
     return render_template("login.html", error=error, nick=nick, nxt=nxt)
+
+
+@bp.route("/phone", methods=["GET", "POST"])
+def phone():
+    """전화번호가 비어 있는 기존 참가자의 추가 입력."""
+    nxt = safe_next(request.values.get("next"))
+    user = current_user()
+    if not user:
+        return redirect(url_for("main.login", next=nxt))
+    if not needs_phone(user):
+        return redirect(nxt or url_for("main.index"))
+    value, error = "", None
+    if request.method == "POST":
+        value = request.form.get("phone", "").strip()
+        digits = normalize_phone(value)
+        if not digits:
+            error = texts.PHONE_ERROR
+        elif request.form.get("consent") != "on":
+            error = "개인정보 수집·이용에 동의해 주세요."
+        else:
+            get_db().execute("UPDATE users SET phone=? WHERE id=?", (digits, user["id"]))
+            return redirect(nxt or url_for("main.index"), code=303)
+    return render_template("phone.html", phone=value, error=error, nxt=nxt)
 
 
 @bp.post("/logout")
@@ -544,7 +610,7 @@ def logout():
 def status_view(variant, n, mine=None, rank=None):
     """상태/결과 화면 구성. 문구는 texts.py 에서 가져온다."""
     fmt = dict(n=f"{n:02d}", total=cfg("TOTAL_GIFTS"), mine=mine, rank=rank,
-               start=fmt_date(cfg("EVENT_START_DT")))
+               start=fmt_when(cfg("EVENT_START_DT")))
     table = {
         "success": (texts.SUCCESS_TITLE, texts.SUCCESS_LINES, "rudolph_happy"),
         "already": (texts.ALREADY_TITLE, texts.ALREADY_LINES, "rudolph_happy"),
@@ -699,8 +765,26 @@ def admin():
             p["total"] += a["total"]
             p["wrong"] += a["wrong"] or 0
     puzzle_stats = [{"id": p["id"], "level": p["level"], **pz.get(p["id"], {"total": 0, "wrong": 0})} for p in book.items]
+    people = ranking(db, include_zero=True)
     return render_template("admin.html", totals=totals, daily=sorted(daily.items()), gifts=gifts,
-                           puzzle_stats=puzzle_stats, people=ranking(db, include_zero=True))
+                           puzzle_stats=puzzle_stats, people=people, monster=monster_targets(people),
+                           monster_min=cfg("MONSTER_MIN_GIFTS"), monster_limit=cfg("MONSTER_LIMIT"))
+
+
+def monster_targets(rows):
+    """추가 혜택 대상. ranking() 의 회수 개수를 그대로 쓴다."""
+    return [r for r in rows if r["cnt"] >= cfg("MONSTER_MIN_GIFTS")]
+
+
+@bp.get("/admin/contacts")
+def admin_contacts():
+    """전체 전화번호를 보여주는 유일한 화면. 경품 전달 대상만 담는다."""
+    if not require_admin():
+        return redirect(url_for("main.admin"))
+    rows = ranking(get_db())
+    return render_template("admin_contacts.html", winners=[r for r in rows if r["prize"]],
+                           monster=monster_targets(rows), monster_min=cfg("MONSTER_MIN_GIFTS"),
+                           monster_limit=cfg("MONSTER_LIMIT"))
 
 
 @bp.post("/admin/login")
@@ -763,11 +847,13 @@ def admin_export():
         abort(403)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["순위", "닉네임", "이름", "학번", "메일", "회수 개수", "마지막 회수 시각", "상금", "PC방 이용권 지급"])
+    w.writerow(["순위", "닉네임", "이름", "학번", "메일", "전화번호", "복수전공", "회수 개수", "마지막 회수 시각",
+                "상품", f"{texts.VOUCHER_NAME} 지급"])
     for r in ranking(get_db(), include_zero=True):
         last = datetime.fromtimestamp(r["last_ms"] / 1000, KST).strftime("%Y-%m-%d %H:%M:%S") if r["last_ms"] else ""
         w.writerow([r["rank"] or "", _csv_safe(r["nickname"]), _csv_safe(r["real_name"]), _csv_safe(r["student_id"]),
-                    _csv_safe(r["email"]),                    r["cnt"], last, r["prize"] or "", "O" if r["pc_voucher"] else ""])
+                    _csv_safe(r["email"]), mask_phone(r["phone"]), "O" if r["double_major"] else "X", r["cnt"], last,
+                    f"{texts.PRIZE_NAME} {r['prize']:,}원권" if r["prize"] else "", "O" if r["pc_voucher"] else ""])
     body = "﻿" + buf.getvalue()  # 엑셀용 BOM
     return Response(body, mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=rudolph_participants.csv"})
@@ -800,6 +886,13 @@ def create_app(overrides=None):
         PERMANENT_SESSION_LIFETIME=timedelta(days=45),
         MAX_CONTENT_LENGTH=64 * 1024,
     )
+    if os.path.exists(app.config["DB_PATH"]):  # 코드만 갱신하고 재시작해도 새 컬럼이 생기게
+        conn = dbm.connect(app.config["DB_PATH"])
+        try:
+            dbm.migrate(conn)
+        finally:
+            conn.close()
+
     if app.config["TRUST_PROXY"]:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
@@ -839,6 +932,9 @@ def create_app(overrides=None):
         if not ms:
             return "-"
         return datetime.fromtimestamp(ms / 1000, KST).strftime("%m-%d %H:%M")
+
+    app.add_template_filter(mask_phone, "mask_phone")
+    app.add_template_filter(format_phone, "format_phone")
 
     @app.teardown_appcontext
     def _close(_exc):
@@ -933,15 +1029,30 @@ def register_cli(app):
     @app.cli.command("purge-personal")
     @click.option("--yes", is_flag=True, help="확인 없이 실행")
     def purge_cmd(yes):
-        """행사 종료 후 이름·학번·메일 삭제 (닉네임·기록은 유지)."""
+        """행사 종료 후 이름·학번·메일·전화번호·복수전공 삭제 (닉네임·기록은 유지)."""
         if not yes:
-            click.confirm("모든 참가자의 이름·학번·메일을 영구 삭제합니다. 시상 확인이 끝났나요?", abort=True)
+            click.confirm("모든 참가자의 이름·학번·메일·전화번호·복수전공 정보를 영구 삭제합니다. 시상 확인이 끝났나요?", abort=True)
         conn = dbm.connect(app.config["DB_PATH"])
-        conn.execute("UPDATE users SET real_name='', student_id=NULL, email=NULL")
+        conn.execute("PRAGMA secure_delete=ON")
+        conn.execute("UPDATE users SET real_name='', student_id=NULL, email=NULL, phone='', double_major=0")
         conn.execute("DELETE FROM email_codes")
         conn.execute("DELETE FROM rate_events")  # 키에 메일 주소가 들어 있음
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         conn.close()
-        click.echo("이름·학번·메일 삭제 완료")
+        click.echo("이름·학번·메일·전화번호·복수전공 삭제 완료")
+
+    @app.cli.command("purge-phones")
+    @click.option("--yes", is_flag=True, help="확인 없이 실행")
+    def purge_phones_cmd(yes):
+        """행사 종료 후 전화번호만 일괄 삭제 (다른 정보와 기록은 유지)."""
+        if not yes:
+            click.confirm("모든 참가자의 전화번호를 영구 삭제합니다. 경품 전달이 끝났나요?", abort=True)
+        conn = dbm.connect(app.config["DB_PATH"])
+        conn.execute("PRAGMA secure_delete=ON")  # 지운 값이 파일의 빈 공간에 남지 않게
+        n = conn.execute("UPDATE users SET phone='' WHERE phone<>''").rowcount
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.close()
+        click.echo(f"전화번호 {n}건 삭제 완료")
 
 
 def make_app():

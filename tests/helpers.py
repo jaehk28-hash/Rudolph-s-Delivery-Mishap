@@ -63,10 +63,12 @@ def verify(client, email=None, nxt=""):
     return r
 
 
-def register(client, nick="tester", sid="2020100001", name="홍길동", pw="secret1", nxt="", email=None):
+def register(client, nick="tester", sid="2020100001", name="홍길동", pw="secret1", nxt="", email=None,
+             phone="01012345678", **extra):
     verify(client, email)
     return post(client, "/signup", {
         "nickname": nick, "real_name": name, "student_id": sid, "password": pw, "consent": "on", "next": nxt,
+        "phone": phone, **extra,
     })
 
 

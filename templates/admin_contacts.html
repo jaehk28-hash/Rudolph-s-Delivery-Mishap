@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}경품 전달용 연락처{% endblock %}
+{% block body_class %}admin{% endblock %}
+{% macro contact_table(rows, show_prize) %}
+{% if rows %}
+<div class="scroll-x">
+<table class="table small">
+  <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>전화번호</th><th>{{ '상품' if show_prize else '개수' }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}<tr><td>{{ r.rank }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td class="nowrap">{{ r.phone|format_phone or '미입력' }}</td><td>{% if show_prize %}{{ texts.PRIZE_NAME }} {{ '{:,}'.format(r.prize) }}원권{% else %}{{ r.cnt }}{% endif %}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="muted">아직 대상자가 없어요.</p>{% endif %}
+{% endmacro %}
+{% block content %}
+<section class="card">
+  <h1>경품 전달용 연락처</h1>
+  <p class="form-error">전체 전화번호가 보이는 화면이에요. 경품 전달에만 사용하고, 화면 캡처·공유는 하지 마세요.</p>
+  <p><a href="{{ url_for('main.admin') }}">← 관리자 화면으로</a></p>
+</section>
+<section class="card">
+  <h2>시상 대상 · {{ texts.PRIZE_SECTION }}</h2>
+  {{ contact_table(winners, true) }}
+</section>
+<section class="card">
+  <h2>몬스터 에너지 대상 ({{ monster|length }}명 / {{ monster_limit }}개)</h2>
+  {% if monster|length > monster_limit %}<p class="form-error">⚠️ 준비 수량을 {{ monster|length - monster_limit }}명 초과했어요.</p>{% endif %}
+  {{ contact_table(monster, false) }}
+</section>
+{% endblock %}

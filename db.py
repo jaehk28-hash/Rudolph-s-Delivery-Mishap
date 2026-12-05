@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT,
     pw_hash TEXT NOT NULL,
     created_ms INTEGER NOT NULL,
-    pc_voucher INTEGER NOT NULL DEFAULT 0
+    pc_voucher INTEGER NOT NULL DEFAULT 0,
+    phone TEXT NOT NULL DEFAULT '',
+    double_major INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS email_codes (
     email TEXT PRIMARY KEY,
@@ -97,12 +99,33 @@ def delete_unclaimed_gifts(conn, ids):
     return deleted
 
 
+# 처음 배포 뒤에 늘어난 users 컬럼. 기존 행은 기본값(전화번호 빈 값, 복수전공 해제)으로 채워진다.
+USER_COLUMNS = {
+    "email": "TEXT",
+    "phone": "TEXT NOT NULL DEFAULT ''",
+    "double_major": "INTEGER NOT NULL DEFAULT 0",
+}
+
+
+def migrate(conn):
+    """이미 있는 users 테이블에 빠진 컬럼만 추가한다. 재실행해도 안전하고 선물(QR) 테이블은 건드리지 않는다."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+        if have:
+            for name, decl in USER_COLUMNS.items():
+                if name not in have:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
 def init_db(conn, total_gifts):
     """테이블 생성 + QR 토큰 시드. 재실행해도 기존 토큰은 유지된다."""
     conn.executescript(SCHEMA)
-    # 메일 인증 도입 전에 만든 DB 에는 email 컬럼을 추가한다
-    if "email" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
-        conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    migrate(conn)
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)")
     for n in range(1, total_gifts + 1):
         conn.execute(

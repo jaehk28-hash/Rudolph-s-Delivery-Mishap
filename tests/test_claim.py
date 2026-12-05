@@ -64,19 +64,19 @@ def test_no_daily_limit_and_completion_message(user, tokens, app):
 
 
 def test_event_window(user, tokens, app, clock):
-    clock.set(2026, 11, 29, 23, 59, 59)
+    clock.set(2026, 12, 7, 10, 29, 59)
     page = user.get(gift_url(tokens, 1)).get_data(as_text=True)
     assert "아직 시작 전" in page and 'data-stage="puzzle"' not in page
     assert solve(user, 1, tokens[1]).status_code == 409
-    clock.set(2026, 11, 30, 0, 0, 0)
+    clock.set(2026, 12, 7, 10, 30, 0)
     assert 'data-stage="puzzle"' in user.get(gift_url(tokens, 1)).get_data(as_text=True)
-    clock.set(2026, 12, 11, 23, 59, 59)
+    clock.set(2026, 12, 10, 16, 29, 59)
     solve_and_claim(user, 1, tokens[1])
     assert count_claims(app) == 1
     # 풀어 두고 행사 종료 후 회수 시도
-    clock.set(2026, 12, 11, 23, 59, 58)
+    clock.set(2026, 12, 10, 16, 29, 58)
     assert solve(user, 2, tokens[2]).get_json()["ok"]
-    clock.set(2026, 12, 12, 0, 0, 0)
+    clock.set(2026, 12, 10, 16, 30, 0)
     assert claim(user, 2, tokens[2]).status_code == 303
     assert count_claims(app) == 1
     page = user.get(gift_url(tokens, 3)).get_data(as_text=True)

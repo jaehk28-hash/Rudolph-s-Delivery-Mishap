@@ -61,15 +61,33 @@
   </table>
 </section>
 
-<section class="card" id="people">
-  <div class="row-between"><h2>참가자</h2><a class="btn small-btn" href="{{ url_for('main.admin_export') }}">CSV 내보내기</a></div>
+<section class="card" id="monster">
+  <h2>추가 혜택 · 몬스터 에너지</h2>
+  <p>선물 QR {{ monster_min }}개 이상 회수: <b>{{ monster|length }}명</b> / 준비 수량 {{ monster_limit }}개</p>
+  {% if monster|length > monster_limit %}
+  <p class="form-error" role="alert">⚠️ 준비 수량 {{ monster_limit }}개를 {{ monster|length - monster_limit }}명 초과했어요. 자동 차단은 하지 않습니다.</p>
+  {% endif %}
+  {% if monster %}
   <div class="scroll-x">
   <table class="table small">
-    <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>메일</th><th>개수</th><th>PC방 이용권</th></tr></thead>
+    <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>전화번호</th><th>개수</th></tr></thead>
+    <tbody>
+    {% for r in monster %}<tr><td>{{ r.rank }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td class="nowrap">{{ r.phone|mask_phone or '-' }}</td><td>{{ r.cnt }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">아직 대상자가 없어요.</p>{% endif %}
+</section>
+
+<section class="card" id="people">
+  <div class="row-between"><h2>참가자</h2><div class="btn-row"><a class="btn ghost small-btn" href="{{ url_for('main.admin_contacts') }}">경품 전달용 연락처</a><a class="btn small-btn" href="{{ url_for('main.admin_export') }}">CSV 내보내기</a></div></div>
+  <div class="scroll-x">
+  <table class="table small">
+    <thead><tr><th>순위</th><th>닉네임</th><th>이름</th><th>학번</th><th>메일</th><th>전화번호</th><th>복수전공</th><th>개수</th><th>{{ texts.VOUCHER_NAME }}</th></tr></thead>
     <tbody>
     {% for r in people %}
     <tr>
-      <td>{{ r.rank or '-' }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td>{{ r.email or '' }}</td><td>{{ r.cnt }}</td>
+      <td>{{ r.rank or '-' }}</td><td>{{ r.nickname }}</td><td>{{ r.real_name }}</td><td>{{ r.student_id or '' }}</td><td>{{ r.email or '' }}</td><td class="nowrap">{{ r.phone|mask_phone or '-' }}</td><td>{{ 'O' if r.double_major else 'X' }}</td><td>{{ r.cnt }}</td>
       <td>
         <form method="post" action="{{ url_for('main.admin_voucher', uid=r.id) }}" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -15,7 +15,7 @@ def wrong(code):
 def test_signup_blocked_without_verification(client, app):
     assert client.get("/signup").headers["Location"] == "/signup/email"
     r = post(client, "/signup", {"nickname": "skip", "real_name": "a", "student_id": "20200001",
-                                 "password": "secret1", "consent": "on"})
+                                 "password": "secret1", "consent": "on", "phone": "01012345678"})
     assert r.headers["Location"] == "/signup/email"
     assert dbm.connect(app.config["DB_PATH"]).execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
 
@@ -63,7 +63,7 @@ def test_one_account_per_email(client, app):
     verify(other, EMAIL)  # 같은 메일로 두 브라우저가 인증해도
     assert register(client, "first", "2020100001", email=EMAIL).status_code == 302
     r = post(other, "/signup", {"nickname": "second", "real_name": "a", "student_id": "2020100002",
-                                "password": "secret1", "consent": "on"})
+                                "password": "secret1", "consent": "on", "phone": "01012345678"})
     assert "이미 가입된 메일" in r.get_data(as_text=True)
     assert "이미 가입된 메일" in request_code(app.test_client(), EMAIL).get_data(as_text=True)
 

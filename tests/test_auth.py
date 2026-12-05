@@ -30,7 +30,8 @@ def test_signup_validation(client):
         assert r.status_code == 200, b
     # 동의 없이 가입 불가
     verify(client)
-    r = post(client, "/signup", {"nickname": "noconsent", "real_name": "a", "student_id": "20209999", "password": "secret1"})
+    r = post(client, "/signup", {"nickname": "noconsent", "real_name": "a", "student_id": "20209999", "password": "secret1",
+                                "phone": "01012345678"})
     assert r.status_code == 200 and "동의" in r.get_data(as_text=True)
 
 

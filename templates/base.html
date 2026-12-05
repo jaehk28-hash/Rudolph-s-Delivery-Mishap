@@ -11,7 +11,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <div class="bg-village" aria-hidden="true">{{ art('bg_village') }}</div>
-  <div class="snow" id="snow" aria-hidden="true"></div>
+  <canvas class="snow" id="snow" aria-hidden="true"></canvas>
 
   <header class="site-header">
     <a class="brand" href="{{ url_for('main.index') }}" aria-label="처음으로">
@@ -32,7 +32,12 @@
     </nav>
   </header>
 
-  <main class="wrap">{% block content %}{% endblock %}</main>
+  <main class="wrap">
+    {% if needs_phone and request.endpoint != 'main.phone' and not request.path.startswith('/admin') %}
+    <p class="notice phone-notice" role="status">📱 상품 전달에 필요한 전화번호가 아직 없어요. <a href="{{ url_for('main.phone', next=phone_next) }}">전화번호 입력하기</a></p>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
 
   <footer class="site-footer">
     {% for line in texts.FOOTER_LINES %}<p>{{ line }}</p>{% endfor %}

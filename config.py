@@ -13,16 +13,15 @@ def env_bool(name, default=False):
 
 
 def parse_when(value, end=False):
-    """'2026-11-30' 또는 '2026-11-30T09:00:00' -> KST aware datetime.
-    날짜만 주어진 end 값은 해당 날짜 다음 날 00:00 (배타적 상한)으로 변환한다."""
+    """'2026-12-07' 또는 '2026-12-07T10:30:00+09:00' -> KST aware datetime. 시간대가 없으면 KST.
+    end 는 배타적 상한: 시각까지 주면 그 시각에 종료, 날짜만 주면 해당 날짜 다음 날 00:00."""
     value = value.strip()
     dt = datetime.fromisoformat(value)
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=KST)
+    dt = dt.astimezone(KST)
     if end and len(value) <= 10:
         dt = dt + timedelta(days=1)
-    elif end:
-        dt = dt + timedelta(seconds=1)  # 23:59:59 까지 포함
     return dt
 
 
@@ -31,8 +30,8 @@ def default_config():
     return {
         "SECRET_KEY": os.environ.get("SECRET_KEY", ""),
         "DB_PATH": os.environ.get("DB_PATH", os.path.join(base, "data", "rudolph.db")),
-        "EVENT_START": os.environ.get("EVENT_START", "2026-11-30"),
-        "EVENT_END": os.environ.get("EVENT_END", "2026-12-11"),
+        "EVENT_START": os.environ.get("EVENT_START", "2026-12-07T10:30:00+09:00"),
+        "EVENT_END": os.environ.get("EVENT_END", "2026-12-10T16:30:00+09:00"),
         "TOTAL_GIFTS": int(os.environ.get("TOTAL_GIFTS", "8")),
         "ADMIN_PASSWORD": os.environ.get("ADMIN_PASSWORD", ""),
         "BASE_URL": os.environ.get("BASE_URL", "http://localhost:8000"),
@@ -56,6 +55,8 @@ def default_config():
         "PUZZLE_PATH": os.path.join(base, "puzzle_data", "puzzles.json"),
         "PUZZLE_MAP_PATH": os.path.join(base, "data", "puzzle_map.json"),
         "PRIZES": [30000, 20000, 20000, 10000, 10000, 10000],
+        "MONSTER_MIN_GIFTS": 3,  # 추가 혜택(몬스터 에너지) 대상 회수 개수
+        "MONSTER_LIMIT": 70,  # 준비 수량. 넘어도 차단하지 않고 관리자 화면에 표시만 한다
         "UNLOCK_VALID_SEC": 30 * 60,
         "LOCK_AFTER_WRONG": 3,
         "LOCK_SECONDS": 60,

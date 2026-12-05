@@ -1,7 +1,7 @@
 # 루돌프의 배송 사고 — 종강 선물 회수 작전 (Flask)
 
 경희대 컴퓨터공학부 학생회 SYNC 종강맞이 행사 사이트. 선물 QR 8개를 스캔 → 퍼즐로 자물쇠 해제 → 회수(보따리 트리에 컴퓨터가 켜짐). 순위는 회수 개수 많은 순 → 마지막 회수 시각 빠른 순(`ranking()` 하나로 통일, 1개 이상만), 상위 6명 시상, 하루 제한 없음. `/api/leaderboard` 에는 닉네임·개수·순위·도달 시각(`reached_label`, 한국 시간)만.
-행사 기간 2026-11-30 ~ 2026-12-11 (KST). 배포: 학교 클라우드 VM (Ubuntu 22.04, **Python 3.10**), gunicorn `--workers 1 --threads 4`.
+행사 기간 2026-12-07 10:30 ~ 12-10 16:30 (KST). 배포: 학교 클라우드 VM (Ubuntu 22.04, **Python 3.10**), gunicorn `--workers 1 --threads 4`.
 
 ## 구조
 - `app.py` 라우트/검증/회수 트랜잭션/관리자/CLI (`create_app`). `wsgi.py` 는 gunicorn 진입점
@@ -19,13 +19,15 @@ cp .env.example .env
 .venv/bin/flask --app app run --debug      # http://127.0.0.1:5000
 .venv/bin/python -m pytest -q
 ```
-CLI: `init-db`, `make-qr [--out qr_out]`, `reset-data [--yes]`, `purge-personal [--yes]`, `test-mail <주소>`.
+CLI: `init-db`, `make-qr [--out qr_out]`, `reset-data [--yes]`, `purge-phones [--yes]`, `purge-personal [--yes]`, `test-mail <주소>`.
 
 ## 지켜야 할 규칙
 - 퍼즐 정답을 HTML/JS/JSON 응답/정적 파일로 내보내지 않는다 (`PuzzleBook.public()` 만 클라이언트로). 테스트가 검사함
 - 회수는 `claim_tx` 의 `BEGIN IMMEDIATE` 트랜잭션 안에서만. 퍼즐 unlock(30분) 없이는 회수 불가
 - 모든 POST 는 CSRF(폼 `csrf_token`, fetch 는 `X-CSRF-Token`). `next` 는 `/g/숫자?k=토큰` 형식만 허용
 - 참가 등록은 `/signup/email` 에서 @khu.ac.kr 인증 후에만. 인증 코드는 세션(클라이언트에서 읽힘)에 두지 말고 DB 에 해시로. 테스트는 `MAIL_SEND` 로 발송을 가로챔
+- 전화번호는 로그·공개 화면에 남기지 않는다. 관리자 화면·CSV 는 `mask_phone`, 전체 번호는 `/admin/contacts` 에서만
+- users 컬럼 추가는 `db.USER_COLUMNS` 에 (앱 시작과 `init-db` 때 자동 마이그레이션)
 - 시간은 `NOW_FN`(config) 으로 주입 → 테스트에서 날짜 변경. 외부 CDN 사용 금지
 - QR: `gift_qr()` 하나로 생성. SVG 는 `omitsize=True`(viewBox) 필수. 관리자 인쇄 화면은 `/admin/qr-sheet`
 - 이미지: `static/img/<이름>.png|webp|jpg|svg` 가 있으면 사용, 없으면 `art.py` SVG. 레퍼런스 이미지·기업 로고는 저장소에 넣지 않는다

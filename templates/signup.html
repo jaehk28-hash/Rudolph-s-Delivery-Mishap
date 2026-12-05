@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_phone.html" import phone_field with context %}
 {% block title %}참가 등록{% endblock %}
 {% block content %}
 <section class="card form-card">
@@ -19,8 +20,12 @@
     <label>학번 <small>(비공개 · 숫자 8~10자리)</small>
       <input name="student_id" value="{{ form.student_id }}" required inputmode="numeric" pattern="[0-9]{8,10}" maxlength="10">
     </label>
+    {{ phone_field(form.phone) }}
     <label>비밀번호 <small>(6자 이상)</small>
       <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="new-password">
+    </label>
+    <label class="check"><input type="checkbox" name="double_major"{{ ' checked' if form.double_major }}>
+      <span>{{ texts.DOUBLE_MAJOR_LABEL }}</span>
     </label>
     <label class="check"><input type="checkbox" name="consent" required>
       <span><b>개인정보 수집·이용 동의</b><br><small>{{ texts.CONSENT_TEXT }}</small></span>

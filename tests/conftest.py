@@ -32,7 +32,7 @@ def make_app(tmp_path, clock, **extra):
 
 @pytest.fixture
 def clock():
-    return Clock(datetime(2026, 12, 1, 12, 0, 0, tzinfo=KST))
+    return Clock(datetime(2026, 12, 8, 12, 0, 0, tzinfo=KST))
 
 
 @pytest.fixture

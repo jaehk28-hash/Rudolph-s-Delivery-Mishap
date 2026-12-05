@@ -63,7 +63,7 @@ def test_api_has_only_public_fields(tokens, make_user, client):
     solve_and_claim(u, 1, tokens[1])
     r = client.get("/api/leaderboard")
     body = r.get_data(as_text=True)
-    assert r.get_json() == {"rows": [{"rank": 1, "nickname": "PublicNick", "count": 1, "time": "달성 12/01 12:00:00"}]}
+    assert r.get_json() == {"rows": [{"rank": 1, "nickname": "PublicNick", "count": 1, "time": "달성 12/08 12:00:00"}]}
     assert "이름1" not in body and "20201" not in body and "khu.ac.kr" not in body
     assert r.headers["Cache-Control"] == "no-store"
 
@@ -111,11 +111,11 @@ def page_times(page):
 
 def test_times_are_shown_in_korea_time(tokens, clock, make_user, client):
     a, b = make_user("Aaa"), make_user("Bbb")
-    clock.dt = utc(2026, 11, 30, 0, 0, 5)  # UTC 자정 직후 = 한국 09:00
+    clock.dt = utc(2026, 12, 8, 0, 0, 5)  # UTC 자정 직후 = 한국 09:00
     solve_and_claim(a, 1, tokens[1])
-    clock.dt = utc(2026, 11, 30, 15, 0, 1)  # 한국은 다음 날 00:00
+    clock.dt = utc(2026, 12, 8, 15, 0, 1)  # 한국은 다음 날 00:00
     solve_and_claim(b, 1, tokens[1])
-    expected = ["달성 11/30 09:00:05", "달성 12/01 00:00:01"]
+    expected = ["달성 12/08 09:00:05", "달성 12/09 00:00:01"]
     assert [r["time"] for r in api(client)] == expected
     assert page_times(client.get("/leaderboard").get_data(as_text=True)) == expected
 
@@ -127,7 +127,7 @@ def test_complete_label_and_tie_order_match_times(tokens, clock, make_user, clie
     take(a, tokens, clock, 1, 2)
     rows = api(client)
     assert [r["nickname"] for r in rows] == ["Ccc", "Bbb", "Aaa"]
-    assert [r["time"] for r in rows] == ["완료 12/01 12:01:20", "달성 12/01 12:01:40", "달성 12/01 12:02:00"]
+    assert [r["time"] for r in rows] == ["완료 12/08 12:01:20", "달성 12/08 12:01:40", "달성 12/08 12:02:00"]
     assert page_times(client.get("/leaderboard").get_data(as_text=True)) == [r["time"] for r in rows]
 
 
