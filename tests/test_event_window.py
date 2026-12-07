@@ -92,3 +92,22 @@ def test_invalid_falls_back_to_defaults(tmp_path, start, end):
 
 def test_valid_has_no_problem():
     assert parse_event_window("2026-12-07", "2026-12-10")[2] is None
+
+
+def test_screen_text_follows_settings(tmp_path):
+    """화면 문구에 날짜·요일·일수가 박혀 있지 않고 설정값에서 계산되는지 (기본 기간과 전혀 다른 값으로 확인)."""
+    app, clock = build(tmp_path, "2027-03-02 09:00", "2027-03-06 18:30", now=(2027, 3, 3, 12, 0, 0))
+    c = app.test_client()
+    home = c.get("/").get_data(as_text=True)
+    assert "3월 2일(화) 09:00 ~ 3월 6일(토) 18:30" in home
+    assert "진행 2일차 / 5일" in home
+    assert "12월" not in home and "10:30" not in home and "16:30" not in home
+    clock.set(2027, 3, 1, 12, 0, 0)
+    c.get("/")  # 시작 전
+    register(c)
+    import db as dbm
+    conn = dbm.connect(app.config["DB_PATH"])
+    tok = conn.execute("SELECT token FROM gifts WHERE id=1").fetchone()["token"]
+    conn.close()
+    before = c.get(f"/g/1?k={tok}").get_data(as_text=True)
+    assert "2027년 03월 02일(화) 09:00" in before and "12월" not in before

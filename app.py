@@ -940,7 +940,7 @@ def create_app(overrides=None):
         app.config["NOW_FN"] = lambda: datetime.now(KST)
     start_dt, end_dt, problem = parse_event_window(app.config["EVENT_START"], app.config["EVENT_END"])
     if problem:
-        app.logger.warning("%s — 기본 기간(2026-12-07 10:30 ~ 12-10 16:30)을 사용합니다.", problem)
+        app.logger.warning("%s — 기본 기간(%s)을 사용합니다.", problem, fmt_period(start_dt, end_dt))
     app.config["EVENT_START_DT"], app.config["EVENT_END_DT"] = start_dt, end_dt
 
     if not app.config["SECRET_KEY"]:  # data/.secret_key 자동 생성
