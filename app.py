@@ -26,7 +26,7 @@ import mailer
 import marquee
 import scenery
 import texts
-from config import KST, default_config, parse_when
+from config import KST, default_config, parse_event_window
 from puzzles import PuzzleBook
 
 bp = Blueprint("main", __name__)
@@ -83,6 +83,10 @@ def fmt_day_time(dt):
     return f"{dt.month:02d}월 {dt.day:02d}일({WEEKDAYS[dt.weekday()]}) {dt:%H:%M}"
 
 
+def fmt_short(dt):
+    return f"{dt.month}월 {dt.day}일({WEEKDAYS[dt.weekday()]}) {dt:%H:%M}"
+
+
 def fmt_when(dt):
     return f"{dt.year}년 {fmt_day_time(dt)}"
 
@@ -91,7 +95,7 @@ def fmt_period(start, end):
     """end 는 배타적 상한. 자정이면(날짜만 설정) 전날 23:59 까지로 표시한다."""
     if (end.hour, end.minute, end.second) == (0, 0, 0):
         end -= timedelta(minutes=1)
-    return f"{fmt_when(start)} - {fmt_day_time(end)}"
+    return f"{fmt_short(start)} ~ {fmt_short(end)}"
 
 
 # ------------------------------------------------------------------ 전화번호 (로그에 남기지 않는다)
@@ -934,8 +938,10 @@ def create_app(overrides=None):
     app.config.update(conf)
     if app.config["NOW_FN"] is None:
         app.config["NOW_FN"] = lambda: datetime.now(KST)
-    app.config["EVENT_START_DT"] = parse_when(app.config["EVENT_START"])
-    app.config["EVENT_END_DT"] = parse_when(app.config["EVENT_END"], end=True)
+    start_dt, end_dt, problem = parse_event_window(app.config["EVENT_START"], app.config["EVENT_END"])
+    if problem:
+        app.logger.warning("%s — 기본 기간(2026-12-07 10:30 ~ 12-10 16:30)을 사용합니다.", problem)
+    app.config["EVENT_START_DT"], app.config["EVENT_END_DT"] = start_dt, end_dt
 
     if not app.config["SECRET_KEY"]:  # data/.secret_key 자동 생성
         kp = os.path.join(os.path.dirname(os.path.abspath(app.config["DB_PATH"])), ".secret_key")

@@ -12,9 +12,15 @@ def env_bool(name, default=False):
     return v.strip().lower() in ("1", "true", "yes", "on")
 
 
+DEFAULT_EVENT_START = "2026-12-07 10:30"
+DEFAULT_EVENT_END = "2026-12-10 16:30"
+
+
 def parse_when(value, end=False):
-    """'2026-12-07' 또는 '2026-12-07T10:30:00+09:00' -> KST aware datetime. 시간대가 없으면 KST.
-    end 는 배타적 상한: 시각까지 주면 그 시각에 종료, 날짜만 주면 해당 날짜 다음 날 00:00."""
+    """'2026-12-07', '2026-12-07 10:30', '2026-12-07T10:30:00+09:00' -> KST aware datetime.
+    시간대가 없으면 KST. end 는 배타적 상한: 시각까지 주면 그 시각에 종료,
+    날짜만 주면 그날 23:59:59 까지(= 다음 날 00:00 미만). 시작을 날짜만 주면 그날 00:00.
+    형식이 잘못되면 ValueError."""
     value = value.strip()
     dt = datetime.fromisoformat(value)
     if dt.tzinfo is None:
@@ -25,13 +31,26 @@ def parse_when(value, end=False):
     return dt
 
 
+def parse_event_window(start, end):
+    """(시작, 종료) 문자열 -> KST datetime 쌍. 잘못된 형식이거나 종료가 시작보다 앞서면 기본 기간으로 돌아간다.
+    두 번째 값은 문제가 있었을 때의 사유(없으면 None)."""
+    try:
+        s, e = parse_when(start), parse_when(end, end=True)
+        if e > s:
+            return s, e, None
+        reason = "EVENT_END 가 EVENT_START 보다 늦어야 합니다"
+    except (ValueError, TypeError, AttributeError):
+        reason = "EVENT_START/EVENT_END 형식이 잘못되었습니다 (예: 2026-12-07 10:30)"
+    return parse_when(DEFAULT_EVENT_START), parse_when(DEFAULT_EVENT_END, end=True), reason
+
+
 def default_config():
     base = os.path.dirname(os.path.abspath(__file__))
     return {
         "SECRET_KEY": os.environ.get("SECRET_KEY", ""),
         "DB_PATH": os.environ.get("DB_PATH", os.path.join(base, "data", "rudolph.db")),
-        "EVENT_START": os.environ.get("EVENT_START", "2026-12-07T10:30:00+09:00"),
-        "EVENT_END": os.environ.get("EVENT_END", "2026-12-10T16:30:00+09:00"),
+        "EVENT_START": os.environ.get("EVENT_START", DEFAULT_EVENT_START),
+        "EVENT_END": os.environ.get("EVENT_END", DEFAULT_EVENT_END),
         "TOTAL_GIFTS": int(os.environ.get("TOTAL_GIFTS", "8")),
         "ADMIN_PASSWORD": os.environ.get("ADMIN_PASSWORD", ""),
         "BASE_URL": os.environ.get("BASE_URL", "http://localhost:8000"),

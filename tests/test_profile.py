@@ -154,7 +154,7 @@ def test_migration_keeps_data_and_tokens(tmp_path, clock):
 
 def test_period_and_prize_texts(client, user, tokens, clock):
     home = client.get("/").get_data(as_text=True)
-    assert "2026년 12월 07일(월) 10:30 - 12월 10일(목) 16:30" in home
+    assert "12월 7일(월) 10:30 ~ 12월 10일(목) 16:30" in home
     assert "시상 · 배달의 민족 상품권" in home and "배달의민족 상품권 30,000원권" in home
     assert home.index("참가 혜택") < home.index("추가 혜택")
     assert "선물 QR 3개 이상 회수 시 몬스터 에너지 울트라 1캔 (총 70개)" in home
